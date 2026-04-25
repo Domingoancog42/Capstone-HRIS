@@ -1,0 +1,3 @@
+employee_id,attendance_date,time_in,time_out,status,remarks
+EMPLOYEE_ID_HERE,2026-04-03,08:00 AM,05:00 PM,Present,On time
+EMPLOYEE_ID_SAMPLE,2026-04-04,08:15 AM,05:10 PM,Late,Traffic delay

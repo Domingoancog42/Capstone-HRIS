@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Individual Performance Commitment and Review (IPCR)</title>
+  <style>
+    body.ipcr-print-body {
+      margin: 0;
+      background: #ffffff;
+    }
+
+    .ipcr-template-root {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #000000;
+      background: #ffffff;
+    }
+
+    .ipcr-template-root * {
+      box-sizing: border-box;
+    }
+
+    .ipcr-template-root .ipcr-template-page {
+      padding: 20px;
+    }
+
+    .ipcr-template-root .ipcr-main-container {
+      width: 1100px;
+      margin: 0 auto;
+    }
+
+    .ipcr-template-root table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .ipcr-template-root td,
+    .ipcr-template-root th {
+      border: 1.5px solid #000000;
+      padding: 6px;
+      font-size: 12px;
+      vertical-align: top;
+      word-break: break-word;
+    }
+
+    .ipcr-template-root .title {
+      text-align: center;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .ipcr-template-root .commitment {
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .ipcr-template-root .underline {
+      font-weight: bold;
+      text-decoration: underline;
+    }
+
+    .ipcr-template-root .right {
+      text-align: center;
+    }
+
+    .ipcr-template-root .name {
+      font-weight: bold;
+      text-decoration: underline;
+    }
+
+    .ipcr-template-root .role {
+      margin-top: 3px;
+    }
+
+    .ipcr-template-root .date {
+      margin-top: 10px;
+    }
+
+    .ipcr-template-root .header-purple {
+      background: #d7a6cf;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .ipcr-template-root .center {
+      text-align: center;
+    }
+
+    .ipcr-template-root .centered {
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .ipcr-template-root .position {
+      font-weight: bold;
+      font-size: 12px;
+    }
+
+    .ipcr-template-root .performance-table {
+      margin-top: 18px;
+      font-size: 11px;
+    }
+
+    .ipcr-template-root .performance-table th,
+    .ipcr-template-root .performance-table td {
+      border: 1px solid #000000;
+      padding: 8px;
+    }
+
+    .ipcr-template-root .table-header {
+      background: #b8d4f1;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .ipcr-template-root .program-header {
+      font-weight: bold;
+      background: #e6e6e6;
+    }
+
+    .ipcr-template-root .section-title {
+      font-style: italic;
+      font-weight: bold;
+      background: #f0f0f0;
+    }
+
+    .ipcr-template-root .small-text {
+      font-size: 10px;
+      line-height: 1.4;
+    }
+
+    .ipcr-template-root .output-cell {
+      font-size: 10px;
+      line-height: 1.4;
+    }
+
+    .ipcr-template-root .summary-row td {
+      font-weight: bold;
+    }
+
+    .ipcr-template-root .empty-row {
+      text-align: center;
+      font-style: italic;
+      color: #475569;
+      padding: 16px 12px;
+    }
+
+    .ipcr-template-root .signatory-table {
+      margin-top: 18px;
+    }
+
+    .ipcr-template-root .certify {
+      font-size: 11px;
+      margin-bottom: 10px;
+    }
+
+    .ipcr-template-root .legend {
+      margin-top: 10px;
+      font-size: 11px;
+    }
+
+    @media print {
+      body.ipcr-print-body {
+        background: #ffffff;
+      }
+
+      .ipcr-template-root .ipcr-template-page {
+        padding: 0;
+      }
+
+      .ipcr-template-root .ipcr-main-container {
+        width: auto;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body class="ipcr-print-body">
+  <div class="ipcr-template-root">
+    <div class="ipcr-template-page">
+      <div class="ipcr-main-container">
+        <table>
+          <tr>
+            <td colspan="4" class="title">
+              INDIVIDUAL PERFORMANCE COMMITMENT AND REVIEW (IPCR)
+            </td>
+          </tr>
+
+          <tr>
+            <td colspan="3" class="commitment">
+              I, <span class="underline">{{employee_name}}</span>,
+              of the <span class="underline">{{division}}</span> of the
+              <span class="underline">{{office}}</span>,
+              commit to deliver and agree to be rated on the attainment of the following targets
+              in accordance with the indicated measures for the period
+              <span class="underline">{{period_covered}}</span>.
+            </td>
+
+            <td class="right">
+              <div class="name">{{employee_name}}</div>
+              <div class="role">Ratee</div>
+              <div class="date">Date: {{ratee_date}}</div>
+            </td>
+          </tr>
+
+          <tr class="header-purple">
+            <td>Reviewed by:</td>
+            <td>Date</td>
+            <td>Approved by:</td>
+            <td>Date</td>
+          </tr>
+
+          <tr>
+            <td class="center">
+              <b>{{reviewed_by_name}}</b><br>
+              <span class="position">{{reviewed_by_title}}</span>
+            </td>
+
+            <td class="center">
+              {{reviewed_date}}
+            </td>
+
+            <td class="center">
+              <b>{{approved_by_name}}</b><br>
+              <span class="position">{{approved_by_title}}</span>
+            </td>
+
+            <td class="center">
+              {{approved_date}}
+            </td>
+          </tr>
+        </table>
+
+        <table class="performance-table">
+          <thead>
+            <tr>
+              <th class="table-header">OUTPUT</th>
+              <th class="table-header">SUCCESS INDICATOR<br>(Target + Measure)</th>
+              <th class="table-header">Actual Accomplishments</th>
+              <th class="table-header" colspan="4">Rating</th>
+              <th class="table-header">Remarks</th>
+            </tr>
+            <tr>
+              <th class="table-header"></th>
+              <th class="table-header"></th>
+              <th class="table-header"></th>
+              <th class="table-header">Q1</th>
+              <th class="table-header">E2</th>
+              <th class="table-header">T3</th>
+              <th class="table-header">A4</th>
+              <th class="table-header"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{performance_rows}}
+            <tr class="summary-row">
+              <td colspan="3">Final Average Rating</td>
+              <td colspan="4" class="centered">{{final_average_rating}}</td>
+              <td class="centered">{{final_adjectival_rating}}</td>
+            </tr>
+            <tr>
+              <td colspan="8" class="program-header">Comments and Recommendations for Development Purposes</td>
+            </tr>
+            <tr>
+              <td colspan="8" class="small-text">{{comments_and_recommendations}}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="signatory-table">
+          <tr class="center">
+            <th style="width: 20%;">Discussed with:</th>
+            <th style="width: 10%;">Date<br>(DATE)</th>
+            <th style="width: 30%;">Assessed by:</th>
+            <th style="width: 10%;">Date<br>(DATE)</th>
+            <th style="width: 20%;">Final Rating by:</th>
+            <th style="width: 10%;">Date<br>(DATE)</th>
+          </tr>
+
+          <tr>
+            <td class="center">
+              <div class="name">{{discussed_with_name}}</div>
+              <div class="position">{{discussed_with_title}}</div>
+            </td>
+
+            <td class="center">{{discussed_with_date}}</td>
+
+            <td class="center">
+              <div class="certify">
+                I certify that I discussed my assessment of the performance with the employee.
+              </div>
+              <div class="name">{{assessed_by_name}}</div>
+              <div class="position">{{assessed_by_title}}</div>
+            </td>
+
+            <td class="center">{{assessed_by_date}}</td>
+
+            <td class="center">
+              <div class="name">{{final_rating_by_name}}</div>
+              <div class="position">{{final_rating_by_title}}</div>
+            </td>
+
+            <td class="center">{{final_rating_by_date}}</td>
+          </tr>
+        </table>
+
+        <div class="legend">
+          Legend: 1 - Quantity, 2 - Efficiency, 3 - Timeliness, 4 - Average
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
