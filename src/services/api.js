@@ -4,6 +4,25 @@ function normalizeBaseUrl(baseUrl) {
   return String(baseUrl ?? '').trim().replace(/\/+$/, '');
 }
 
+const DEFAULT_PHP_APP_BASE_PATH = '/capstone-project/hris';
+
+function resolvePhpAppBasePath() {
+  if (typeof window === 'undefined') {
+    return DEFAULT_PHP_APP_BASE_PATH;
+  }
+
+  const normalizedPath = `/${String(window.location.pathname ?? '')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\/{2,}/g, '/')}`;
+  const pathMatch = normalizedPath.match(/^(.*?\/hris)(?:\/|$)/i);
+
+  if (pathMatch?.[1]) {
+    return normalizeBaseUrl(pathMatch[1]);
+  }
+
+  return DEFAULT_PHP_APP_BASE_PATH;
+}
+
 function resolveApiBaseUrl() {
   const configuredBaseUrl = normalizeBaseUrl(process.env.REACT_APP_API_BASE_URL);
 
@@ -12,14 +31,22 @@ function resolveApiBaseUrl() {
   }
 
   if (typeof window === 'undefined') {
-    return 'http://localhost/capstone-project/backend/api';
+    return `http://localhost${DEFAULT_PHP_APP_BASE_PATH}/backend/api`;
   }
 
   const { hostname, protocol } = window.location;
-  return normalizeBaseUrl(`${protocol}//${hostname}/capstone-project/backend/api`);
+  return normalizeBaseUrl(
+    `${protocol}//${hostname}${resolvePhpAppBasePath()}/backend/api`,
+  );
 }
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
+
+export function buildApiUrl(path = '') {
+  const normalizedPath = String(path ?? '').replace(/^\/+/, '');
+  return normalizedPath ? `${API_BASE_URL}/${normalizedPath}` : API_BASE_URL;
+}
+
 const SETTINGS_AUDIT_ENDPOINTS = [
   '/attendance.php',
   '/auth.php',

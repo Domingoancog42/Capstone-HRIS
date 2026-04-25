@@ -1,0 +1,9 @@
+# Deny direct access to sensitive files
+<FilesMatch "^\.env(\.example)?$">
+    Require all denied
+</FilesMatch>
+
+# Block access to helper-only PHP files that should not be called directly
+<FilesMatch "^(cors|env-loader|session-guard|cors-bootstrap|audit-log-helper|auth-security-helper|app-settings-store|leave-policy-helper|loan-helper|permission-helper|request-approval-guard|request-limit-guard|rate-limiter|smtp-config)\.php$">
+    Require all denied
+</FilesMatch>

@@ -1,12 +1,16 @@
-const API_URL = 'http://localhost/your-hris/backend/api';
+import { api, buildApiUrl } from './api';
 
 export const pdsService = {
     // Get PDS Data
     getPDSData: async (employeeId) => {
         try {
-            const response = await fetch(`${API_URL}/pds/${employeeId}`);
-            if (!response.ok) throw new Error('Failed to fetch PDS data');
-            return await response.json();
+            const response = await api.get('/pds.php', {
+                params: {
+                    employee_id: employeeId,
+                },
+            });
+
+            return response.data;
         } catch (error) {
             console.error('Error fetching PDS:', error);
             throw error;
@@ -15,6 +19,7 @@ export const pdsService = {
 
     // Download PDF
     downloadPDF: (employeeId) => {
-        window.open(`${API_URL}/pds/${employeeId}/pdf`, '_blank');
+        const url = buildApiUrl(`pds.php?employee_id=${encodeURIComponent(employeeId)}&format=pdf`);
+        window.open(url, '_blank', 'noopener,noreferrer');
     }
 };

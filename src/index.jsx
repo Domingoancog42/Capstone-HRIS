@@ -7,10 +7,23 @@ import { initializeTheme } from './utils/theme';
 
 initializeTheme();
 
+function resolveBrowserBasename() {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+
+  const normalizedPath = `/${String(window.location.pathname ?? '')
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/\/{2,}/g, '/')}`;
+  const pathMatch = normalizedPath.match(/^(.*?\/hris)(?:\/|$)/i);
+
+  return pathMatch?.[1] || undefined;
+}
+
 const root = createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={resolveBrowserBasename()}>
       <App />
     </BrowserRouter>
   </React.StrictMode>
