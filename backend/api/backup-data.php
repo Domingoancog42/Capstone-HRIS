@@ -181,6 +181,16 @@ const BACKUP_TABLE_METADATA = [
         'description' => 'OPCR line items and quarterly measures.',
         'label' => 'OPCR Items',
     ],
+    'ipcr_records' => [
+        'category' => 'Performance & Recognition',
+        'description' => 'Individual Performance Commitment Review master records.',
+        'label' => 'IPCR Records',
+    ],
+    'ipcr_items' => [
+        'category' => 'Performance & Recognition',
+        'description' => 'IPCR line items and rating measures.',
+        'label' => 'IPCR Items',
+    ],
     'certificate_templates' => [
         'category' => 'Performance & Recognition',
         'description' => 'Certificate designer templates.',

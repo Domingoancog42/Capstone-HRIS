@@ -197,14 +197,6 @@ export default function CanvasEditor({
 
   return (
     <section className="rewards-designer-canvas-shell">
-      <div className="rewards-designer-canvas-header">
-        <div>
-          <p className="dashboard-card-label">Canvas Editor</p>
-          <h3>Drag, resize, rotate, and stack certificate elements</h3>
-        </div>
-        <span>JSON-backed layout</span>
-      </div>
-
       <div className="rewards-canvas-scroller">
         <div
           className="rewards-canvas-stage"

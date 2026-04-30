@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getAdminDashboardDetailPath } from '../../config/adminDashboardDetailConfig';
 import { api } from '../../services/api';
+import { fetchRecognitionFeed } from '../../services/rewardService';
 import AdminAnalyticsGrid from './AdminAnalyticsGrid';
 import AdminDashboardDetailPage from '../../pages/adminpage/AdminDashboardDetailPage';
 import { fetchDashboardInsights } from '../../services/dashboardInsights';
@@ -185,8 +186,13 @@ async function fetchAdminAnalyticsSourceData() {
         history: true,
       },
     }),
+    fetchRecognitionFeed(),
   ]);
-  const [employeesResult, payrollHistoryResult] = requestResults;
+  const [
+    employeesResult,
+    payrollHistoryResult,
+    recognitionFeedResult,
+  ] = requestResults;
   const warnings = [];
   let loadedSectionCount = 0;
 
@@ -226,6 +232,19 @@ async function fetchAdminAnalyticsSourceData() {
     );
   }
 
+  const recentAwards =
+    recognitionFeedResult.status === 'fulfilled'
+      ? Array.isArray(recognitionFeedResult.value)
+        ? recognitionFeedResult.value
+        : []
+      : [];
+
+  if (recognitionFeedResult.status === 'fulfilled') {
+    loadedSectionCount += 1;
+  } else {
+    warnings.push('Unable to load recent awards right now.');
+  }
+
   if (loadedSectionCount === 0) {
     throw new Error('Unable to load admin analytics right now.');
   }
@@ -233,6 +252,7 @@ async function fetchAdminAnalyticsSourceData() {
   return {
     employees,
     payrollHistory,
+    recentAwards,
     warnings,
   };
 }
@@ -801,6 +821,7 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
         <AdminAnalyticsGrid
           activityFeed={activityFeed}
           moduleBreakdown={analyticsModuleBreakdown}
+          onNavigate={onNavigate}
           sourceData={adminAnalyticsSource}
           warningMessages={adminAnalyticsWarnings}
         />

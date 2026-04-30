@@ -4,7 +4,9 @@ import {
   Calendar,
   ClipboardList,
   Clock3,
+  CreditCard,
   FileText,
+  HandCoins,
   LayoutDashboard,
   Plane,
   UserRound,
@@ -22,7 +24,13 @@ import useRolePermissions from '../../hooks/useRolePermissions';
 import ChiefProfile from '../profile/ChiefProfile';
 import CompOffRequestPage from './CompOffRequestPage';
 import LeaveRequestPage from './LeaveRequestPage';
+import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
+import Loan from '../Modules/loan/Loan';
+import GeneratePayslipsPage from '../Modules/payroll/GeneratePayslipsPage';
 import MyLeaveBalance from '../Modules/leavebalance/MyLeaveBalance';
+import PayrollApprovalSheetPage from '../Modules/payroll/PayrollApprovalSheetPage';
+import PayrollHistoryPage from '../Modules/payroll/PayrollHistoryPage';
+import PayrollPage from '../Modules/payroll/PayrollPage';
 import MyPayslipPage from '../Modules/payroll/MyPayslipPage';
 import OPCR from './OPCR';
 import PassSlipRequestPage from './PassSlipRequestPage';
@@ -62,18 +70,46 @@ const sidebarItems = [
   },
   { icon: FileText, label: 'OPCR', path: '/chiefpage/opcr' },
   { icon: Calendar, label: 'DTR', path: '/chiefpage/dtr' },
-  { icon: Wallet, label: 'My Payslip', path: '/chiefpage/my-payslip' },
+  {
+    icon: CreditCard,
+    label: 'Payroll',
+    children: [
+      { icon: CreditCard, label: 'Create Payroll', path: '/chiefpage/payroll' },
+      { icon: FileText, label: 'Payroll History', path: '/chiefpage/payroll-history' },
+      { icon: FileText, label: 'Generate Payslips', path: '/chiefpage/generate-payslips' },
+      { icon: HandCoins, label: 'Loan Management', path: '/chiefpage/loan' },
+      { icon: Wallet, label: 'Leave Monetization', path: '/chiefpage/leave-monetization' },
+      { icon: Wallet, label: 'My Payslip', path: '/chiefpage/my-payslip' },
+    ],
+  },
   { icon: BookOpen, label: 'View Leave Balance', path: '/chiefpage/leave-balance' },
+  {
+    icon: FileText,
+    label: 'Request Approval',
+    children: [
+      {
+        icon: FileText,
+        label: 'Approve Payroll',
+        path: '/chiefpage/request-approval/approve-payroll',
+      },
+    ],
+  },
 ];
 
 const chiefFeaturePages = {
+  'Approve Payroll': PayrollApprovalSheetPage,
   DTR: DTRPage,
+  'Create Payroll': PayrollPage,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
+  'Generate Payslips': GeneratePayslipsPage,
+  'Leave Monetization': LeaveMonetization,
+  'Loan Management': Loan,
   'My Payslip': MyPayslipPage,
   'My Profile': ChiefProfile,
+  'Payroll History': PayrollHistoryPage,
   'Service Record': ServiceRecordPage,
   OPCR,
   'View Leave Balance': MyLeaveBalance,

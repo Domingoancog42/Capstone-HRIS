@@ -17,6 +17,14 @@ const LEAVE_TYPE_CHECKBOXES = [
   'Adoption Leave',
 ];
 
+const DEDUCTIBLE_BALANCE_TYPES = [
+  { leaveType: 'Vacation Leave', balanceType: 'Vacation Leave' },
+  { leaveType: 'Mandatory/Forced Leave', balanceType: 'Mandatory/Forced Leave' },
+  { leaveType: 'Sick Leave', balanceType: 'Sick Leave' },
+  { leaveType: 'Special Privilege Leave', balanceType: 'Special Leave' },
+  { leaveType: 'Others', balanceType: 'Others' },
+];
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -93,6 +101,53 @@ function getLeaveBalance(balances, leaveType) {
   return balances.find((balance) => isMatchingLeaveType(balance.leave_type || '', leaveType)) || null;
 }
 
+function resolveDeductibleBalanceType(leaveType) {
+  const matchingType = DEDUCTIBLE_BALANCE_TYPES.find((type) =>
+    isMatchingLeaveType(type.leaveType, leaveType),
+  );
+
+  return matchingType ? matchingType.balanceType : '';
+}
+
+function getCurrentRemainingCredits(balance) {
+  if (!balance) {
+    return null;
+  }
+
+  const explicitRemaining = Number(balance.remaining_credits);
+
+  if (Number.isFinite(explicitRemaining)) {
+    return explicitRemaining;
+  }
+
+  return Number(balance.total_credits || 0) - Number(balance.used_credits || 0);
+}
+
+function getDeductedDaysForRequest(request, isDeductibleBalanceType, requestedDays) {
+  if (!isDeductibleBalanceType) {
+    return 0;
+  }
+
+  const approvedDaysWithPayValue = request.approved_days_with_pay;
+
+  if (
+    approvedDaysWithPayValue !== '' &&
+    approvedDaysWithPayValue !== null &&
+    approvedDaysWithPayValue !== undefined
+  ) {
+    const approvedDaysWithPay = Number(approvedDaysWithPayValue);
+    return Number.isFinite(approvedDaysWithPay) && approvedDaysWithPay > 0
+      ? approvedDaysWithPay
+      : 0;
+  }
+
+  if (String(request.approval_pay_type || '').trim() === 'Without Pay') {
+    return 0;
+  }
+
+  return Number(requestedDays) || 0;
+}
+
 function buildSignatureBlock(name, signature, title) {
   const safeName = escapeHtml(name);
   const safeSignature = escapeHtml(signature);
@@ -135,35 +190,54 @@ function buildFormHTML(request, balances, signatories = {}) {
     approvedDaysWithoutPay !== null &&
     approvedDaysWithoutPay !== undefined;
 
-  const vacationBal = getLeaveBalance(balances, 'Vacation Leave');
-  const sickBal = getLeaveBalance(balances, 'Sick Leave');
-
-  const isVacation = isMatchingLeaveType(leaveType, 'Vacation Leave');
-  const isVacationOrSpecialPrivilege =
-    isVacation || isMatchingLeaveType(leaveType, 'Special Privilege Leave');
-  const isSick = isMatchingLeaveType(leaveType, 'Sick Leave');
-
-  const vacTotalEarned = vacationBal ? formatCreditValue(vacationBal.total_credits) : '';
-  const vacLessApp = isVacation ? formatCreditValue(requestedDays) : '';
-  const vacBalance = vacationBal
-    ? formatCreditValue(
-        isVacation
-          ? Number(vacationBal.total_credits) - Number(requestedDays)
-          : vacationBal.remaining_credits,
-      )
-    : '';
-
-  const sickTotalEarned = sickBal ? formatCreditValue(sickBal.total_credits) : '';
-  const sickLessApp = isSick ? formatCreditValue(requestedDays) : '';
-  const sickBalance = sickBal
-    ? formatCreditValue(
-        isSick ? Number(sickBal.total_credits) - Number(requestedDays) : sickBal.remaining_credits,
-      )
-    : '';
-
   const isApproved = status === 2;
   const isAwaitingRegionalDirector = status === 5;
   const isRejected = status === 3;
+  const requestBalanceType = resolveDeductibleBalanceType(leaveType);
+  const isDeductibleBalanceType = requestBalanceType !== '';
+  const deductedDaysForRequest = getDeductedDaysForRequest(
+    request,
+    isDeductibleBalanceType,
+    requestedDays,
+  );
+  const displayedCreditTypes = [
+    { label: 'Vacation Leave', leaveType: 'Vacation Leave' },
+    { label: 'Sick Leave', leaveType: 'Sick Leave' },
+  ];
+
+  if (
+    requestBalanceType &&
+    !displayedCreditTypes.some((type) => isMatchingLeaveType(type.leaveType, requestBalanceType))
+  ) {
+    displayedCreditTypes.push({
+      label: requestBalanceType,
+      leaveType: requestBalanceType,
+    });
+  }
+
+  const certificationCredits = displayedCreditTypes.map(({ label, leaveType: balanceType }) => {
+    const balance = getLeaveBalance(balances, balanceType);
+    const currentRemaining = getCurrentRemainingCredits(balance);
+    const appliesToRequest = requestBalanceType
+      ? isMatchingLeaveType(balanceType, requestBalanceType)
+      : false;
+    const lessThisApp = appliesToRequest ? deductedDaysForRequest : 0;
+    const nextBalance = currentRemaining === null
+      ? null
+      : appliesToRequest && !isApproved
+        ? currentRemaining - lessThisApp
+        : currentRemaining;
+
+    return {
+      balanceDisplay: balance && nextBalance !== null ? formatCreditValue(nextBalance) : '',
+      label,
+      lessThisAppDisplay: appliesToRequest && lessThisApp > 0 ? formatCreditValue(lessThisApp) : '',
+      totalEarnedDisplay: balance ? formatCreditValue(balance.total_credits) : '',
+    };
+  });
+  const isVacationOrSpecialPrivilege =
+    isMatchingLeaveType(leaveType, 'Vacation Leave') ||
+    isMatchingLeaveType(leaveType, 'Special Privilege Leave');
   const approvedByRole = String(
     signatories.approver?.role || request.approved_by_role || '',
   ).trim().toLowerCase();
@@ -212,6 +286,18 @@ function buildFormHTML(request, balances, signatories = {}) {
   const othersValue = LEAVE_TYPE_CHECKBOXES.some((type) => isMatchingLeaveType(type, leaveType))
     ? ''
     : leaveType;
+  const certificationHeaderCells = certificationCredits
+    .map(({ label }) => `<th>${escapeHtml(label)}</th>`)
+    .join('');
+  const certificationTotalEarnedCells = certificationCredits
+    .map(({ totalEarnedDisplay }) => `<td>${escapeHtml(totalEarnedDisplay)}</td>`)
+    .join('');
+  const certificationLessThisAppCells = certificationCredits
+    .map(({ lessThisAppDisplay }) => `<td>${escapeHtml(lessThisAppDisplay)}</td>`)
+    .join('');
+  const certificationBalanceCells = certificationCredits
+    .map(({ balanceDisplay }) => `<td>${escapeHtml(balanceDisplay)}</td>`)
+    .join('');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -460,10 +546,10 @@ function buildFormHTML(request, balances, signatories = {}) {
                 <label>7.A CERTIFICATION OF LEAVE CREDITS</label>
                 <p style="text-align:center;">As of <u>${escapeHtml(filingDate || '_________')}</u></p>
                 <table class="credits-table">
-                    <tr><th></th><th>Vacation Leave</th><th>Sick Leave</th></tr>
-                    <tr><td>Total Earned</td><td>${vacTotalEarned}</td><td>${sickTotalEarned}</td></tr>
-                    <tr><td>Less this App</td><td>${vacLessApp}</td><td>${sickLessApp}</td></tr>
-                    <tr><td>Balance</td><td>${vacBalance}</td><td>${sickBalance}</td></tr>
+                    <tr><th></th>${certificationHeaderCells}</tr>
+                    <tr><td>Total Earned</td>${certificationTotalEarnedCells}</tr>
+                    <tr><td>Less this App</td>${certificationLessThisAppCells}</tr>
+                    <tr><td>Balance</td>${certificationBalanceCells}</tr>
                 </table>
                 <div class="signature-area">
                     ${buildSignatureBlock(hrmoName, hrmoSignature, 'Administrative Officer V (HRMO)')}

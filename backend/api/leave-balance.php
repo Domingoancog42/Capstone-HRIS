@@ -15,9 +15,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require __DIR__ . '/connection-pdo.php';
+require_once __DIR__ . '/leave-policy-helper.php';
 require_once __DIR__ . '/session-guard.php';
 
-const LEAVE_BALANCE_TYPES = ['Vacation Leave', 'Sick Leave', 'Special Leave'];
+const LEAVE_BALANCE_TYPES = [
+    'Vacation Leave',
+    'Mandatory/Forced Leave',
+    'Sick Leave',
+    'Maternity Leave',
+    'Paternity Leave',
+    'Special Leave',
+    'Solo Parent Leave',
+    '10-Day VAWC Leave',
+    'Others',
+];
+
+const AUTO_PROVISION_LEAVE_BALANCE_DEFAULTS = [
+    'Vacation Leave' => 10.00,
+    'Sick Leave' => 10.00,
+    'Special Leave' => 10.00,
+];
+
+function normalizeLeaveBalanceType(string $leaveType): ?string
+{
+    $trimmedLeaveType = trim($leaveType);
+
+    if ($trimmedLeaveType === '') {
+        return null;
+    }
+
+    if (in_array($trimmedLeaveType, LEAVE_BALANCE_TYPES, true)) {
+        return $trimmedLeaveType;
+    }
+
+    $officialLeaveType = resolveOfficialLeaveTypeName($trimmedLeaveType);
+
+    if ($officialLeaveType === 'Special Privilege Leave') {
+        return 'Special Leave';
+    }
+
+    if ($officialLeaveType !== null && in_array($officialLeaveType, LEAVE_BALANCE_TYPES, true)) {
+        return $officialLeaveType;
+    }
+
+    return null;
+}
 
 function respond(int $statusCode, array $payload): void
 {
@@ -235,11 +277,15 @@ try {
                         $empId = (int) $empRow['id'];
                         $insertStmt = $conn->prepare(
                             "INSERT IGNORE INTO leave_balance (employee_id, leave_type, total_credits, used_credits)
-                             VALUES (:eid, :lt, 10.00, 0.00)"
+                             VALUES (:eid, :lt, :total_credits, 0.00)"
                         );
 
-                        foreach (LEAVE_BALANCE_TYPES as $type) {
-                            $insertStmt->execute(['eid' => $empId, 'lt' => $type]);
+                        foreach (AUTO_PROVISION_LEAVE_BALANCE_DEFAULTS as $type => $defaultCredits) {
+                            $insertStmt->execute([
+                                'eid' => $empId,
+                                'lt' => $type,
+                                'total_credits' => number_format((float) $defaultCredits, 2, '.', ''),
+                            ]);
                         }
 
                         $balances = fetchBalancesByEmail($conn, $employeeEmail);
@@ -271,7 +317,7 @@ try {
         case 'POST':
             $payload = parseJsonPayload();
             $employeeId = filter_var($payload['employee_id'] ?? null, FILTER_VALIDATE_INT);
-            $leaveType = trim((string) ($payload['leave_type'] ?? ''));
+            $leaveType = normalizeLeaveBalanceType((string) ($payload['leave_type'] ?? ''));
             $totalCredits = filter_var($payload['total_credits'] ?? null, FILTER_VALIDATE_FLOAT);
             $usedCredits = filter_var($payload['used_credits'] ?? 0, FILTER_VALIDATE_FLOAT);
 
@@ -279,8 +325,8 @@ try {
                 respond(422, ['message' => 'A valid employee is required.']);
             }
 
-            if ($leaveType === '' || !in_array($leaveType, LEAVE_BALANCE_TYPES, true)) {
-                respond(422, ['message' => 'A valid leave type is required (Vacation Leave, Sick Leave, or Special Leave).']);
+            if ($leaveType === null) {
+                respond(422, ['message' => 'A valid leave type is required.']);
             }
 
             if ($totalCredits === false || $totalCredits < 0) {

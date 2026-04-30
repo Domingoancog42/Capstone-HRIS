@@ -122,9 +122,9 @@ function getOfficialLeaveTypeDefinitions(): array
             'description' => 'Other leave type subject to internal policy review.',
             'max_days' => null,
             'name' => 'Others',
-            'policy_note' => 'This request is policy-based and does not deduct from regular leave balances automatically.',
+            'policy_note' => 'Deduct from the employee Others leave balance after final approval.',
             'sort_order' => 14,
-            'uses_balance' => false,
+            'uses_balance' => true,
         ],
     ];
 }
@@ -153,6 +153,8 @@ function getLegacyLeaveTypeAliasMap(): array
         'adoption' => 'Adoption Leave',
         'mandatory forced' => 'Mandatory/Forced Leave',
         'maternity' => 'Maternity Leave',
+        'other' => 'Others',
+        'others' => 'Others',
         'paternity' => 'Paternity Leave',
         'rehabilitation privilege' => 'Rehabilitation Privilege Leave',
         'sick' => 'Sick Leave',

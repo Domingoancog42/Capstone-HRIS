@@ -15,7 +15,15 @@ import {
 
 const GENDER_OPTIONS = ['Male', 'Female', 'Prefer not to say'];
 const SALARY_RATE_OPTIONS = ['Monthly', 'Semi-Monthly'];
-const EMPLOYMENT_STATUS_OPTIONS = ['Regular', 'Contractual', 'Job Order'];
+const EMPLOYMENT_STATUS_OPTIONS = ['Regular', 'JO', 'Contractual'];
+const EMPLOYMENT_STATUS_ALIASES = {
+  'contract of service': 'JO',
+  contractual: 'Contractual',
+  jo: 'JO',
+  'job order': 'JO',
+  permanent: 'Regular',
+  regular: 'Regular',
+};
 const CIVIL_STATUS_OPTIONS = ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'];
 const ACCOUNT_ROLE_OPTIONS = [
   { value: 'HR Head', label: 'HR Head' },
@@ -439,6 +447,19 @@ function normalizeSelectOptionValue(value, allowedOptions) {
   const normalizedValue = normalizeFormValue(value).trim();
 
   return allowedOptions.includes(normalizedValue) ? normalizedValue : '';
+}
+
+function normalizeEmploymentStatusOptionValue(value) {
+  const normalizedValue = normalizeFormValue(value).trim();
+
+  if (!normalizedValue) {
+    return '';
+  }
+
+  const aliasedValue = EMPLOYMENT_STATUS_ALIASES[normalizedValue.toLowerCase()];
+  return EMPLOYMENT_STATUS_OPTIONS.includes(aliasedValue || normalizedValue)
+    ? aliasedValue || normalizedValue
+    : '';
 }
 
 async function showEmployeeFormAlert(message, icon = 'warning') {
@@ -1039,10 +1060,7 @@ export default function EmployeeManagement({ user }) {
         emp_pagibig_id_no: normalizeFormValue(employee.emp_pagibig_id_no),
         emp_philhealth_id_no: normalizeFormValue(employee.emp_philhealth_id_no),
         employee_id: normalizeFormValue(employee.employee_id),
-        employment_status: normalizeSelectOptionValue(
-          employee.employment_status,
-          EMPLOYMENT_STATUS_OPTIONS,
-        ),
+        employment_status: normalizeEmploymentStatusOptionValue(employee.employment_status),
         first_name: normalizeFormValue(employee.first_name),
         gender: normalizeFormValue(employee.gender),
         height: normalizeHeightSelection(employee.height),

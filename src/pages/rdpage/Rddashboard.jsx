@@ -4,7 +4,9 @@ import {
   Calendar,
   ClipboardList,
   Clock3,
+  CreditCard,
   FileText,
+  HandCoins,
   LayoutDashboard,
   Plane,
   UserRound,
@@ -24,6 +26,12 @@ import CompTimeOffPage from '../Modules/request/CompTimeOffPage';
 import PassSlipsPage from '../Modules/request/PassSlipsPage';
 import RequestPage from '../Modules/request/RequestPage';
 import TravelOrdersPage from '../Modules/request/TravelOrdersPage';
+import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
+import Loan from '../Modules/loan/Loan';
+import GeneratePayslipsPage from '../Modules/payroll/GeneratePayslipsPage';
+import PayrollApprovalSheetPage from '../Modules/payroll/PayrollApprovalSheetPage';
+import PayrollHistoryPage from '../Modules/payroll/PayrollHistoryPage';
+import PayrollPage from '../Modules/payroll/PayrollPage';
 import MyPayslipPage from '../Modules/payroll/MyPayslipPage';
 import RegionalDirectorProfile from '../profile/RegionalDirectorProfile';
 import CompOffRequestPage from './CompOffRequestPage';
@@ -55,7 +63,18 @@ const sidebarItems = [
   { icon: Clock3, label: 'File Compensatory', path: '/rdpage/request/comp-time-off' },
   { icon: FileText, label: 'OPCR', path: '/rdpage/opcr' },
   { icon: Calendar, label: 'DTR', path: '/rdpage/dtr' },
-  { icon: Wallet, label: 'My Payslip', path: '/rdpage/my-payslip' },
+  {
+    icon: CreditCard,
+    label: 'Payroll',
+    children: [
+      { icon: CreditCard, label: 'Create Payroll', path: '/rdpage/payroll' },
+      { icon: FileText, label: 'Payroll History', path: '/rdpage/payroll-history' },
+      { icon: FileText, label: 'Generate Payslips', path: '/rdpage/generate-payslips' },
+      { icon: HandCoins, label: 'Loan Management', path: '/rdpage/loan' },
+      { icon: Wallet, label: 'Leave Monetization', path: '/rdpage/leave-monetization' },
+      { icon: Wallet, label: 'My Payslip', path: '/rdpage/my-payslip' },
+    ],
+  },
   { icon: BookOpen, label: 'View Leave Balance', path: '/rdpage/leave-balance' },
   {
     icon: FileText,
@@ -77,20 +96,31 @@ const sidebarItems = [
         label: 'Pass Slips',
         path: '/rdpage/request-approval/pass-slips',
       },
+      {
+        icon: FileText,
+        label: 'Approve Payroll',
+        path: '/rdpage/request-approval/approve-payroll',
+      },
     ],
   },
 ];
 
 const regionalDirectorFeaturePages = {
+  'Approve Payroll': PayrollApprovalSheetPage,
   DTR: DTRPage,
   'Comp. Time Off': CompTimeOffPage,
+  'Create Payroll': PayrollPage,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
+  'Generate Payslips': GeneratePayslipsPage,
+  'Leave Monetization': LeaveMonetization,
   'Leave Requests': RequestPage,
+  'Loan Management': Loan,
   'My Payslip': MyPayslipPage,
   'My Profile': RegionalDirectorProfile,
+  'Payroll History': PayrollHistoryPage,
   'Service Record': ServiceRecordPage,
   OPCR,
   'Pass Slips': PassSlipsPage,

@@ -791,6 +791,10 @@ function getLeaveBalanceAliasesForRequestType(string $leaveType): array
             $aliases = ['Mandatory/Forced Leave', 'Mandatory/Forced'];
             break;
 
+        case 'Others':
+            $aliases = ['Others', 'Other'];
+            break;
+
         default:
             $aliases = array_filter([$officialLeaveType, trim($leaveType)]);
             break;

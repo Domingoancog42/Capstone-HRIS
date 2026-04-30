@@ -137,12 +137,6 @@ export const MODULES_BY_CATEGORY = [
         description: 'View personal leave credits.',
         actions: ['view'],
       },
-      {
-        key: 'Leave Monetization',
-        name: 'Leave Monetization',
-        description: 'Manage leave conversion and payout requests.',
-        actions: ['view', 'create', 'approve'],
-      },
     ],
   },
   {
@@ -172,10 +166,22 @@ export const MODULES_BY_CATEGORY = [
     category: 'Payroll & Finance',
     modules: [
       {
+        key: 'Create Payroll',
+        name: 'Create Payroll',
+        description: 'Create payroll runs by period, division, and employee type.',
+        actions: ['view', 'create'],
+      },
+      {
         key: 'Payroll',
         name: 'Payroll Management',
-        description: 'Generate and review payroll records.',
-        actions: ['view', 'create', 'edit', 'approve'],
+        description: 'Review payroll history and approval workflow records.',
+        actions: ['view', 'approve'],
+      },
+      {
+        key: 'Generate Payslip',
+        name: 'Generate Payslip',
+        description: 'Generate employee payslip previews and documents.',
+        actions: ['view', 'generate'],
       },
       {
         key: 'My Payslip',
@@ -187,6 +193,12 @@ export const MODULES_BY_CATEGORY = [
         key: 'Loan',
         name: 'Loan Management',
         description: 'Manage employee loan records and requests.',
+        actions: ['view', 'create', 'approve'],
+      },
+      {
+        key: 'Leave Monetization',
+        name: 'Leave Monetization',
+        description: 'Manage leave conversion and payout requests.',
         actions: ['view', 'create', 'approve'],
       },
     ],
@@ -366,6 +378,17 @@ export function getModuleKeyForPath(pathname = '', role = '') {
     return 'Attendance';
   }
 
+  if (normalizedPath.includes('/settings/roles')) {
+    return 'User Management';
+  }
+
+  if (
+    normalizedPath.includes('/settings/designation') ||
+    normalizedPath.includes('/settings/leave-types')
+  ) {
+    return 'Employee Management';
+  }
+
   if (normalizedPath.includes('/settings/audit-logs')) {
     return 'Audit Logs';
   }
@@ -386,12 +409,20 @@ export function getModuleKeyForPath(pathname = '', role = '') {
     return 'Leave Monetization';
   }
 
+  if (normalizedPath.includes('/generate-payslips')) {
+    return 'Generate Payslip';
+  }
+
   if (normalizedPath.includes('/loan')) {
     return 'Loan';
   }
 
   if (normalizedPath.includes('/my-payslip')) {
     return 'My Payslip';
+  }
+
+  if (normalizedPath.endsWith('/payroll') || normalizedPath.endsWith('/payroll/')) {
+    return 'Create Payroll';
   }
 
   if (normalizedPath.includes('/payroll')) {

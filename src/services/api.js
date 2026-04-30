@@ -55,6 +55,7 @@ const SETTINGS_AUDIT_ENDPOINTS = [
   '/designations.php',
   '/divisions.php',
   '/leave-types.php',
+  '/leave-monetization.php',
   '/loans.php',
   '/payroll.php',
 ];

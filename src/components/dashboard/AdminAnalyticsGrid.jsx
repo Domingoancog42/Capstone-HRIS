@@ -21,12 +21,18 @@ const ACTIVITY_TONE_CLASS_NAMES = {
 const MIDDLE_DOT = '\u00B7';
 
 const ADMIN_BAR_COLORS = [
+  '#2f7bf6',
   '#14b487',
   '#ff9f43',
   '#f3be45',
   '#bf90df',
   '#ff819e',
   '#6aa8ff',
+  '#f06292',
+  '#26a69a',
+  '#8bc34a',
+  '#7e57c2',
+  '#ffa726',
 ];
 const REQUEST_TYPE_SERIES = [
   { color: '#7da2ef', key: 'leave', label: 'Leave' },
@@ -48,6 +54,11 @@ const fullCurrencyFormatter = new Intl.NumberFormat('en-PH', {
 });
 const shortMonthFormatter = new Intl.DateTimeFormat('en-PH', {
   month: 'short',
+});
+const shortDateFormatter = new Intl.DateTimeFormat('en-PH', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
 });
 const timestampFormatter = new Intl.DateTimeFormat('en-PH', {
   dateStyle: 'medium',
@@ -223,6 +234,58 @@ function formatTimestamp(value) {
   return timestampFormatter.format(parsedValue);
 }
 
+function formatAwardDate(value) {
+  const parsedValue = parseDateValue(value);
+
+  if (!parsedValue) {
+    return 'Recently';
+  }
+
+  return shortDateFormatter.format(parsedValue);
+}
+
+function getEmployeeName(award = {}) {
+  return award.employee_name || award.employee?.full_name || 'Employee';
+}
+
+function getEmployeeDivision(award = {}) {
+  return award.employee?.division || award.employee_division || 'Unassigned Division';
+}
+
+function getAwardTitle(award = {}) {
+  return award.reward_title || award.reward_name || award.reward_type || 'Recognition Award';
+}
+
+function getEmployeeInitials(name = '') {
+  const nameParts = String(name)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (nameParts.length === 0) {
+    return 'NA';
+  }
+
+  return nameParts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+}
+
+function buildRecentAwards(recentAwards = []) {
+  return (Array.isArray(recentAwards) ? recentAwards : [])
+    .slice()
+    .sort((leftAward, rightAward) => {
+      const leftDate =
+        parseDateValue(leftAward?.award_date) || parseDateValue(leftAward?.created_at);
+      const rightDate =
+        parseDateValue(rightAward?.award_date) || parseDateValue(rightAward?.created_at);
+
+      return (rightDate?.getTime() || 0) - (leftDate?.getTime() || 0);
+    })
+    .slice(0, 5);
+}
+
 function DashboardAnalyticsTooltip({
   active,
   label,
@@ -249,12 +312,26 @@ function DashboardAnalyticsTooltip({
   );
 }
 
-function DashboardAnalyticsCard({ children, title, subtitle }) {
+function DashboardAnalyticsCard({
+  actionLabel = '',
+  children,
+  className = '',
+  onAction,
+  subtitle,
+  title,
+}) {
   return (
-    <article className="dashboard-admin-card">
+    <article className={`dashboard-admin-card ${className}`.trim()}>
       <header className="dashboard-admin-card-header">
-        <h3>{title}</h3>
-        {subtitle ? <p>{subtitle}</p> : null}
+        <div>
+          <h3>{title}</h3>
+          {subtitle ? <p>{subtitle}</p> : null}
+        </div>
+        {actionLabel && typeof onAction === 'function' ? (
+          <button className="dashboard-admin-card-action" onClick={onAction} type="button">
+            <span>{actionLabel}</span>
+          </button>
+        ) : null}
       </header>
 
       <div className="dashboard-admin-card-body">{children}</div>
@@ -285,9 +362,35 @@ function RecentActivityItem({ item }) {
   );
 }
 
+function RecentAwardItem({ item }) {
+  const employeeName = getEmployeeName(item);
+  const employeeDivision = getEmployeeDivision(item);
+  const awardTitle = getAwardTitle(item);
+
+  return (
+    <article className="dashboard-admin-award-row">
+      <div className="dashboard-admin-award-profile">
+        <span className="dashboard-admin-award-avatar">{getEmployeeInitials(employeeName)}</span>
+        <div className="dashboard-admin-award-copy">
+          <strong>{employeeName}</strong>
+          <p>{employeeDivision}</p>
+        </div>
+      </div>
+
+      <div className="dashboard-admin-award-meta">
+        <span className="dashboard-admin-award-badge" title={awardTitle}>
+          {awardTitle}
+        </span>
+        <time>{formatAwardDate(item?.award_date || item?.created_at)}</time>
+      </div>
+    </article>
+  );
+}
+
 export default function AdminAnalyticsGrid({
   activityFeed = [],
   moduleBreakdown = [],
+  onNavigate,
   sourceData = null,
   warningMessages = [],
 }) {
@@ -295,6 +398,7 @@ export default function AdminAnalyticsGrid({
     () => ({
       divisionBreakdown: buildDivisionBreakdown(sourceData?.employees || []),
       payrollTrend: buildPayrollTrend(sourceData?.payrollHistory || []),
+      recentAwards: buildRecentAwards(sourceData?.recentAwards || []),
       requestTypeBreakdown: buildRequestTypeBreakdown(moduleBreakdown),
     }),
     [moduleBreakdown, sourceData],
@@ -302,6 +406,7 @@ export default function AdminAnalyticsGrid({
 
   const hasDivisionData = analytics.divisionBreakdown.length > 0;
   const hasPayrollData = analytics.payrollTrend.some((item) => item.amount > 0);
+  const hasRecentAwards = analytics.recentAwards.length > 0;
   const hasActivityData = Array.isArray(activityFeed) && activityFeed.length > 0;
   const hasRequestTypeData = analytics.requestTypeBreakdown.some((item) => item.count > 0);
 
@@ -512,6 +617,24 @@ export default function AdminAnalyticsGrid({
         </DashboardAnalyticsCard>
 
         <DashboardAnalyticsCard
+          actionLabel="View All"
+          onAction={() => onNavigate?.('/dashboard/rewards-recognition/feed')}
+          subtitle="Latest recognized employees published from the rewards and recognition module."
+          title="Recent Awards"
+        >
+          {hasRecentAwards ? (
+            <div className="dashboard-admin-award-list">
+              {analytics.recentAwards.map((item) => (
+                <RecentAwardItem item={item} key={item.id} />
+              ))}
+            </div>
+          ) : (
+            <DashboardAnalyticsEmptyState message="Published employee awards will appear here once recognitions are issued." />
+          )}
+        </DashboardAnalyticsCard>
+
+        <DashboardAnalyticsCard
+          className="is-wide"
           subtitle="Attendance, leave, payroll, travel order, and pass slip transactions."
           title="Recent Activity"
         >

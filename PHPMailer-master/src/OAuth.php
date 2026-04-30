@@ -30,7 +30,7 @@ use League\OAuth2\Client\Token\AccessToken;
  * Uses the oauth2-client package from the League of Extraordinary Packages.
  *
  * @see     https://oauth2-client.thephpleague.com
- *
+ *-
  * @author  Marcus Bointon (Synchro/coolbru) <phpmailer@synchromedia.co.uk>
  */
 class OAuth implements OAuthTokenProvider

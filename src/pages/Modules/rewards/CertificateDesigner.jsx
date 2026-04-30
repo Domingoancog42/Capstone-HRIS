@@ -291,20 +291,6 @@ export default function CertificateDesigner({ onNavigate, user }) {
           <h2>Canva-like certificate workspace</h2>
         </div>
       </div>
-      {draftReward ? (
-        <div className="rewards-designer-context">
-          <strong>Auto-fill context:</strong>
-          <span>
-            {selectedEmployee?.full_name || 'Employee'} •{' '}
-            {draftReward.reward_title || 'Recognition Award'}
-          </span>
-        </div>
-      ) : (
-        <div className="rewards-designer-context is-muted">
-          <strong>No reward draft loaded.</strong>
-          <span>You can still design a template, then attach it later from the reward flow.</span>
-        </div>
-      )}
 
       <Toolbar
         canRedo={canRedo}

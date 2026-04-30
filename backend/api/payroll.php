@@ -1,7 +1,7 @@
 <?php
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Headers: Content-Type, X-HRIS-Actor-Id, X-HRIS-Actor-Name, X-HRIS-Actor-Role');
-header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
@@ -19,6 +19,24 @@ require __DIR__ . '/loan-helper.php';
 require_once __DIR__ . '/session-guard.php';
 
 const PAYROLL_ALLOWED_ROLES = ['Admin', 'HR Head'];
+const PAYROLL_WORKFLOW_ACCESS_ROLES = ['Admin', 'HR Head', 'Chief', 'Regional Director'];
+const PAYROLL_CHIEF_REVIEW_ROLES = ['Admin', 'Chief'];
+const PAYROLL_HR_HEAD_APPROVAL_ROLES = ['Admin', 'HR Head'];
+const PAYROLL_REGIONAL_APPROVAL_ROLES = ['Admin', 'Regional Director'];
+const PAYROLL_EMPLOYMENT_STATUS_NAMES = ['Regular', 'JO', 'Contractual'];
+const PAYROLL_EMPLOYMENT_STATUS_ALIASES = [
+    'contract of service' => 'JO',
+    'contractual' => 'Contractual',
+    'jo' => 'JO',
+    'job order' => 'JO',
+    'permanent' => 'Regular',
+    'regular' => 'Regular',
+];
+const PAYROLL_EMPLOYMENT_STATUS_FILTER_ALIASES = [
+    'Contractual' => ['Contractual'],
+    'JO' => ['JO', 'Job Order', 'Contract of Service'],
+    'Regular' => ['Regular', 'Permanent'],
+];
 const PAYROLL_SELF_SERVICE_ROLES = [
     'HR Head',
     'HR Staff',
@@ -73,12 +91,45 @@ const PAYROLL_SOURCE_TABLES = [
         ],
     ],
 ];
+const PAYROLL_CHIEF_STATUS_PENDING = 'pending_review';
+const PAYROLL_CHIEF_STATUS_REVIEWED = 'reviewed';
+const PAYROLL_HR_HEAD_STATUS_AWAITING = 'awaiting_approval';
+const PAYROLL_HR_HEAD_STATUS_APPROVED = 'approved';
+const PAYROLL_REGIONAL_STATUS_AWAITING = 'awaiting_approval';
+const PAYROLL_REGIONAL_STATUS_APPROVED = 'approved';
+
+function normalizePayrollRole(string $role): string
+{
+    $normalizedRole = strtolower(preg_replace('/[^a-z0-9]+/', '', trim($role)) ?? '');
+
+    return match ($normalizedRole) {
+        'admin', 'administrator' => 'Admin',
+        'hrhead', 'humanresourceshead' => 'HR Head',
+        'hrstaff', 'humanresourcesstaff' => 'HR Staff',
+        'chief', 'chiefdivision', 'divisionchief' => 'Chief',
+        'regionaldirector', 'regionaldirectors', 'rd' => 'Regional Director',
+        'employee' => 'Employee',
+        default => trim($role),
+    };
+}
+
+function payrollRoleIsAllowed(string $role, array $allowedRoles): bool
+{
+    return in_array(normalizePayrollRole($role), $allowedRoles, true);
+}
 
 function respond(int $statusCode, array $payload): void
 {
     http_response_code($statusCode);
     echo json_encode($payload);
     exit;
+}
+
+function parseJsonPayload(): array
+{
+    $payload = json_decode(file_get_contents('php://input'), true);
+
+    return is_array($payload) ? $payload : [];
 }
 
 function payrollTableExists(PDO $conn, string $tableName): bool
@@ -203,6 +254,20 @@ function getActorContext(): array
     ];
 }
 
+function getCurrentActorContext(): array
+{
+    $sessionUser = getSessionUser() ?? [];
+    $actorContext = getActorContext();
+
+    return [
+        'actor_id' => $actorContext['actor_id'] ?? (($sessionUser['id'] ?? null) !== null ? (int) $sessionUser['id'] : null),
+        'actor_name' => $actorContext['actor_name'] ?? ($sessionUser['username'] ?? $sessionUser['email'] ?? null),
+        'actor_role' => ($actorContext['actor_role'] ?? '') !== ''
+            ? $actorContext['actor_role']
+            : (string) ($sessionUser['role'] ?? ''),
+    ];
+}
+
 function fetchActorUser(PDO $conn): ?array
 {
     $actorId = getActorId();
@@ -232,21 +297,39 @@ function fetchActorUser(PDO $conn): ?array
 
 function requireAllowedRole(): void
 {
-    $actorRole = getActorRole();
+    $actorRole = normalizePayrollRole(getActorRole());
 
-    if (!in_array($actorRole, PAYROLL_ALLOWED_ROLES, true)) {
+    if (!payrollRoleIsAllowed($actorRole, PAYROLL_ALLOWED_ROLES)) {
         respond(403, [
             'message' => 'Only Admin and HR Head users can generate payroll.',
         ]);
     }
 }
 
+function requirePayrollWorkflowAccess(): array
+{
+    $sessionUser = getSessionUser() ?? [];
+    $role = normalizePayrollRole((string) ($sessionUser['role'] ?? getActorRole()));
+
+    if (!payrollRoleIsAllowed($role, PAYROLL_WORKFLOW_ACCESS_ROLES)) {
+        respond(403, [
+            'message' => 'You do not have permission to access the payroll approval workflow.',
+        ]);
+    }
+
+    return [
+        'id' => isset($sessionUser['id']) ? (int) $sessionUser['id'] : null,
+        'role' => $role,
+        'username' => $sessionUser['username'] ?? '',
+    ];
+}
+
 function requireSelfServiceActor(PDO $conn): array
 {
     $actorUser = fetchActorUser($conn);
-    $actorRole = trim((string) ($actorUser['role_name'] ?? getActorRole()));
+    $actorRole = normalizePayrollRole((string) ($actorUser['role_name'] ?? getActorRole()));
 
-    if ($actorUser === null || !in_array($actorRole, PAYROLL_SELF_SERVICE_ROLES, true)) {
+    if ($actorUser === null || !payrollRoleIsAllowed($actorRole, PAYROLL_SELF_SERVICE_ROLES)) {
         respond(403, [
             'message' => 'This account is not allowed to access self-service payslips.',
         ]);
@@ -402,6 +485,101 @@ function getPayrollIdFromQuery(): ?int
     return $payrollId;
 }
 
+function getValidatedWorkflowActionFromPayload(array $payload): string
+{
+    $action = trim((string) ($payload['action'] ?? ''));
+
+    if (!in_array($action, ['chief_review', 'hr_head_approve', 'regional_approve'], true)) {
+        respond(422, [
+            'message' => 'Please provide a valid payroll workflow action.',
+        ]);
+    }
+
+    return $action;
+}
+
+function isPayrollChiefReviewed(array $row): bool
+{
+    return trim((string) ($row['chief_division_status'] ?? '')) === PAYROLL_CHIEF_STATUS_REVIEWED
+        || trim((string) ($row['chief_reviewed_at'] ?? '')) !== '';
+}
+
+function isPayrollRegionallyApproved(array $row): bool
+{
+    return trim((string) ($row['regional_director_status'] ?? '')) === PAYROLL_REGIONAL_STATUS_APPROVED
+        || trim((string) ($row['regional_approved_at'] ?? '')) !== '';
+}
+
+function isPayrollHrHeadApproved(array $row): bool
+{
+    return trim((string) ($row['hr_head_status'] ?? '')) === PAYROLL_HR_HEAD_STATUS_APPROVED
+        || trim((string) ($row['hr_head_approved_at'] ?? '')) !== ''
+        || isPayrollRegionallyApproved($row);
+}
+
+function buildPayrollWorkflow(array $row, string $currentUserRole = ''): array
+{
+    $chiefReviewed = isPayrollChiefReviewed($row);
+    $hrHeadApproved = isPayrollHrHeadApproved($row);
+    $regionalApproved = isPayrollRegionallyApproved($row);
+    $normalizedRole = normalizePayrollRole($currentUserRole);
+    $isAdmin = payrollRoleIsAllowed($normalizedRole, ['Admin']);
+    $canReview = !$chiefReviewed
+        && !$hrHeadApproved
+        && !$regionalApproved
+        && payrollRoleIsAllowed($normalizedRole, PAYROLL_CHIEF_REVIEW_ROLES);
+    $canHrHeadApprove = !$hrHeadApproved
+        && !$regionalApproved
+        && payrollRoleIsAllowed($normalizedRole, PAYROLL_HR_HEAD_APPROVAL_ROLES)
+        && ($chiefReviewed || $isAdmin);
+    $canRegionalApprove = !$regionalApproved
+        && payrollRoleIsAllowed($normalizedRole, PAYROLL_REGIONAL_APPROVAL_ROLES)
+        && (($chiefReviewed && $hrHeadApproved) || $isAdmin);
+
+    return [
+        'chief_division' => [
+            'status' => $chiefReviewed ? PAYROLL_CHIEF_STATUS_REVIEWED : PAYROLL_CHIEF_STATUS_PENDING,
+            'status_label' => $chiefReviewed ? 'Reviewed' : 'Pending Review',
+            'acted_at' => formatGeneratedAtValue($row['chief_reviewed_at'] ?? null),
+            'acted_by_name' => $row['chief_reviewed_by_actor_name'] ?? '',
+            'acted_by_role' => $row['chief_reviewed_by_actor_role'] ?? '',
+            'can_review' => $canReview,
+            'is_complete' => $chiefReviewed,
+        ],
+        'hr_head' => [
+            'status' => $hrHeadApproved ? PAYROLL_HR_HEAD_STATUS_APPROVED : PAYROLL_HR_HEAD_STATUS_AWAITING,
+            'status_label' => $hrHeadApproved ? 'Approved' : 'Awaiting Approval',
+            'acted_at' => formatGeneratedAtValue($row['hr_head_approved_at'] ?? null),
+            'acted_by_name' => $row['hr_head_approved_by_actor_name'] ?? '',
+            'acted_by_role' => $row['hr_head_approved_by_actor_role'] ?? '',
+            'blocked_by_previous_stage' => !$isAdmin && !$chiefReviewed,
+            'can_approve' => $canHrHeadApprove,
+            'is_complete' => $hrHeadApproved,
+        ],
+        'regional_director' => [
+            'status' => $regionalApproved ? PAYROLL_REGIONAL_STATUS_APPROVED : PAYROLL_REGIONAL_STATUS_AWAITING,
+            'status_label' => $regionalApproved ? 'Approved' : 'Awaiting Approval',
+            'acted_at' => formatGeneratedAtValue($row['regional_approved_at'] ?? null),
+            'acted_by_name' => $row['regional_approved_by_actor_name'] ?? '',
+            'acted_by_role' => $row['regional_approved_by_actor_role'] ?? '',
+            'blocked_by_previous_stage' => !$isAdmin && (!$chiefReviewed || !$hrHeadApproved),
+            'can_approve' => $canRegionalApprove,
+            'is_complete' => $regionalApproved,
+        ],
+        'current_stage' => $regionalApproved
+            ? 'completed'
+            : ($hrHeadApproved
+                ? 'regional_director_approval'
+                : ($chiefReviewed ? 'hr_head_approval' : 'chief_division_review')),
+        'current_stage_label' => $regionalApproved
+            ? 'Approved'
+            : ($hrHeadApproved
+                ? 'Awaiting Regional Director Approval'
+                : ($chiefReviewed ? 'Awaiting HR Head Approval' : 'Awaiting Chief Division Review')),
+        'is_fully_approved' => $regionalApproved,
+    ];
+}
+
 function buildPayrollPeriod(int $year, int $month): array
 {
     $periodStart = DateTimeImmutable::createFromFormat('!Y-n-j', sprintf('%04d-%d-1', $year, $month));
@@ -424,6 +602,167 @@ function buildPayrollPeriod(int $year, int $month): array
     ];
 }
 
+function formatPayrollPeriodLabel(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): string
+{
+    $sameYear = $periodStart->format('Y') === $periodEnd->format('Y');
+    $sameMonth = $sameYear && $periodStart->format('m') === $periodEnd->format('m');
+
+    if ($sameMonth) {
+        return sprintf(
+            '%s %d - %d, %s',
+            $periodStart->format('F'),
+            (int) $periodStart->format('j'),
+            (int) $periodEnd->format('j'),
+            $periodStart->format('Y')
+        );
+    }
+
+    if ($sameYear) {
+        return sprintf(
+            '%s %d - %s %d, %s',
+            $periodStart->format('F'),
+            (int) $periodStart->format('j'),
+            $periodEnd->format('F'),
+            (int) $periodEnd->format('j'),
+            $periodStart->format('Y')
+        );
+    }
+
+    return sprintf(
+        '%s %d, %s - %s %d, %s',
+        $periodStart->format('F'),
+        (int) $periodStart->format('j'),
+        $periodStart->format('Y'),
+        $periodEnd->format('F'),
+        (int) $periodEnd->format('j'),
+        $periodEnd->format('Y')
+    );
+}
+
+function buildPayrollPeriodFromRange(string $startDate, string $endDate): array
+{
+    $periodStart = DateTimeImmutable::createFromFormat('!Y-m-d', $startDate);
+    $periodEnd = DateTimeImmutable::createFromFormat('!Y-m-d', $endDate);
+
+    if (!$periodStart || !$periodEnd) {
+        respond(422, [
+            'message' => 'Please provide valid payroll period dates.',
+        ]);
+    }
+
+    if ($periodEnd <= $periodStart) {
+        respond(422, [
+            'message' => 'Period end must be after period start.',
+        ]);
+    }
+
+    return [
+        'month' => (int) $periodEnd->format('n'),
+        'month_label' => $periodEnd->format('F'),
+        'year' => (int) $periodEnd->format('Y'),
+        'label' => formatPayrollPeriodLabel($periodStart, $periodEnd),
+        'start_date' => $periodStart->format('Y-m-d'),
+        'end_date' => $periodEnd->format('Y-m-d'),
+    ];
+}
+
+function buildPayrollPeriodFromStoredDates(?string $startDate, ?string $endDate, int $year, int $month): array
+{
+    if ($startDate !== null && $endDate !== null && trim($startDate) !== '' && trim($endDate) !== '') {
+        $periodStart = DateTimeImmutable::createFromFormat('!Y-m-d', $startDate);
+        $periodEnd = DateTimeImmutable::createFromFormat('!Y-m-d', $endDate);
+
+        if ($periodStart && $periodEnd) {
+            return [
+                'month' => (int) $periodEnd->format('n'),
+                'month_label' => $periodEnd->format('F'),
+                'year' => (int) $periodEnd->format('Y'),
+                'label' => formatPayrollPeriodLabel($periodStart, $periodEnd),
+                'start_date' => $periodStart->format('Y-m-d'),
+                'end_date' => $periodEnd->format('Y-m-d'),
+            ];
+        }
+    }
+
+    return buildPayrollPeriod($year, $month);
+}
+
+function normalizePayrollEmploymentStatus(?string $value): ?string
+{
+    $normalizedValue = trim((string) $value);
+
+    if ($normalizedValue === '') {
+        return null;
+    }
+
+    $aliasedValue = PAYROLL_EMPLOYMENT_STATUS_ALIASES[strtolower($normalizedValue)] ?? null;
+
+    if ($aliasedValue !== null) {
+        return $aliasedValue;
+    }
+
+    foreach (PAYROLL_EMPLOYMENT_STATUS_NAMES as $employmentStatus) {
+        if (strcasecmp($employmentStatus, $normalizedValue) === 0) {
+            return $employmentStatus;
+        }
+    }
+
+    return null;
+}
+
+function getPayrollEmploymentStatusFilterValues(string $employmentStatus): array
+{
+    return PAYROLL_EMPLOYMENT_STATUS_FILTER_ALIASES[$employmentStatus] ?? [$employmentStatus];
+}
+
+function getValidatedEmployeeTypeFromPayload(array $payload): string
+{
+    $employeeType = normalizePayrollEmploymentStatus($payload['employee_type'] ?? null);
+
+    if ($employeeType === null) {
+        respond(422, [
+            'message' => 'Please select a valid employee type.',
+        ]);
+    }
+
+    return $employeeType;
+}
+
+function getValidatedDivisionIdFromPayload(PDO $conn, array $payload): int
+{
+    $rawDivisionId = $payload['division_id'] ?? null;
+
+    if ($rawDivisionId === null || trim((string) $rawDivisionId) === '') {
+        respond(422, [
+            'message' => 'Please select a division.',
+        ]);
+    }
+
+    $divisionId = filter_var($rawDivisionId, FILTER_VALIDATE_INT);
+
+    if ($divisionId === false || $divisionId <= 0) {
+        respond(422, [
+            'message' => 'Please select a valid division.',
+        ]);
+    }
+
+    $division = fetchDivisionById($conn, $divisionId);
+
+    if ($division === null) {
+        respond(404, [
+            'message' => 'The selected division was not found.',
+        ]);
+    }
+
+    if ((int) ($division['is_archived'] ?? 0) === 1) {
+        respond(422, [
+            'message' => 'Please select an active division.',
+        ]);
+    }
+
+    return $divisionId;
+}
+
 function ensurePayrollTablesExist(PDO $conn): void
 {
     $conn->exec(<<<'SQL'
@@ -432,18 +771,35 @@ CREATE TABLE IF NOT EXISTS `payroll` (
   `payroll_month` TINYINT UNSIGNED NOT NULL,
   `payroll_year` SMALLINT UNSIGNED NOT NULL,
   `division_id` INT UNSIGNED DEFAULT NULL,
+  `employee_type` VARCHAR(50) DEFAULT NULL,
   `period_start` DATE NOT NULL,
   `period_end` DATE NOT NULL,
   `generated_by_actor_id` INT UNSIGNED DEFAULT NULL,
   `generated_by_actor_name` VARCHAR(150) DEFAULT NULL,
   `generated_by_actor_role` VARCHAR(100) DEFAULT NULL,
   `generated_at` DATETIME NOT NULL,
+  `chief_division_status` VARCHAR(30) NOT NULL DEFAULT 'pending_review',
+  `chief_reviewed_at` DATETIME DEFAULT NULL,
+  `chief_reviewed_by_actor_id` INT UNSIGNED DEFAULT NULL,
+  `chief_reviewed_by_actor_name` VARCHAR(150) DEFAULT NULL,
+  `chief_reviewed_by_actor_role` VARCHAR(100) DEFAULT NULL,
+  `hr_head_status` VARCHAR(30) NOT NULL DEFAULT 'awaiting_approval',
+  `hr_head_approved_at` DATETIME DEFAULT NULL,
+  `hr_head_approved_by_actor_id` INT UNSIGNED DEFAULT NULL,
+  `hr_head_approved_by_actor_name` VARCHAR(150) DEFAULT NULL,
+  `hr_head_approved_by_actor_role` VARCHAR(100) DEFAULT NULL,
+  `regional_director_status` VARCHAR(30) NOT NULL DEFAULT 'awaiting_approval',
+  `regional_approved_at` DATETIME DEFAULT NULL,
+  `regional_approved_by_actor_id` INT UNSIGNED DEFAULT NULL,
+  `regional_approved_by_actor_name` VARCHAR(150) DEFAULT NULL,
+  `regional_approved_by_actor_role` VARCHAR(100) DEFAULT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`payroll_id`),
-  UNIQUE KEY `uniq_payroll_period_division` (`payroll_year`, `payroll_month`, `division_id`),
+  UNIQUE KEY `uniq_payroll_period_scope` (`period_start`, `period_end`, `division_id`, `employee_type`),
   KEY `idx_payroll_generated_at` (`generated_at`),
   KEY `idx_payroll_division_id` (`division_id`),
+  KEY `idx_payroll_employee_type` (`employee_type`),
   KEY `idx_payroll_generated_by_actor_id` (`generated_by_actor_id`),
   CONSTRAINT `fk_payroll_division_id` FOREIGN KEY (`division_id`) REFERENCES `divisions` (`id`)
     ON UPDATE CASCADE
@@ -462,6 +818,31 @@ SQL
         );
     }
 
+    if (!payrollColumnExists($conn, 'payroll', 'employee_type')) {
+        $conn->exec(
+            "ALTER TABLE `payroll`
+             ADD COLUMN `employee_type` VARCHAR(50) DEFAULT NULL AFTER `division_id`"
+        );
+    }
+
+    ensurePayrollColumns($conn, 'payroll', [
+        'chief_division_status' => "VARCHAR(30) NOT NULL DEFAULT 'pending_review' AFTER `generated_at`",
+        'chief_reviewed_at' => 'DATETIME DEFAULT NULL AFTER `chief_division_status`',
+        'chief_reviewed_by_actor_id' => 'INT UNSIGNED DEFAULT NULL AFTER `chief_reviewed_at`',
+        'chief_reviewed_by_actor_name' => 'VARCHAR(150) DEFAULT NULL AFTER `chief_reviewed_by_actor_id`',
+        'chief_reviewed_by_actor_role' => 'VARCHAR(100) DEFAULT NULL AFTER `chief_reviewed_by_actor_name`',
+        'hr_head_status' => "VARCHAR(30) NOT NULL DEFAULT 'awaiting_approval' AFTER `chief_reviewed_by_actor_role`",
+        'hr_head_approved_at' => 'DATETIME DEFAULT NULL AFTER `hr_head_status`',
+        'hr_head_approved_by_actor_id' => 'INT UNSIGNED DEFAULT NULL AFTER `hr_head_approved_at`',
+        'hr_head_approved_by_actor_name' => 'VARCHAR(150) DEFAULT NULL AFTER `hr_head_approved_by_actor_id`',
+        'hr_head_approved_by_actor_role' => 'VARCHAR(100) DEFAULT NULL AFTER `hr_head_approved_by_actor_name`',
+        'regional_director_status' => "VARCHAR(30) NOT NULL DEFAULT 'awaiting_approval' AFTER `hr_head_approved_by_actor_role`",
+        'regional_approved_at' => 'DATETIME DEFAULT NULL AFTER `regional_director_status`',
+        'regional_approved_by_actor_id' => 'INT UNSIGNED DEFAULT NULL AFTER `regional_approved_at`',
+        'regional_approved_by_actor_name' => 'VARCHAR(150) DEFAULT NULL AFTER `regional_approved_by_actor_id`',
+        'regional_approved_by_actor_role' => 'VARCHAR(100) DEFAULT NULL AFTER `regional_approved_by_actor_name`',
+    ]);
+
     if (payrollIndexExists($conn, 'payroll', 'uniq_payroll_period')) {
         $conn->exec('ALTER TABLE `payroll` DROP INDEX `uniq_payroll_period`');
     }
@@ -473,10 +854,25 @@ SQL
         );
     }
 
-    if (!payrollIndexExists($conn, 'payroll', 'uniq_payroll_period_division')) {
+    if (!payrollIndexExists($conn, 'payroll', 'idx_payroll_employee_type')) {
         $conn->exec(
             'ALTER TABLE `payroll`
-             ADD UNIQUE KEY `uniq_payroll_period_division` (`payroll_year`, `payroll_month`, `division_id`)'
+             ADD KEY `idx_payroll_employee_type` (`employee_type`)'
+        );
+    }
+
+    if (payrollIndexExists($conn, 'payroll', 'uniq_payroll_period_division')) {
+        $conn->exec('ALTER TABLE `payroll` DROP INDEX `uniq_payroll_period_division`');
+    }
+
+    if (payrollIndexExists($conn, 'payroll', 'uniq_payroll_period_employee_type')) {
+        $conn->exec('ALTER TABLE `payroll` DROP INDEX `uniq_payroll_period_employee_type`');
+    }
+
+    if (!payrollIndexExists($conn, 'payroll', 'uniq_payroll_period_scope')) {
+        $conn->exec(
+            'ALTER TABLE `payroll`
+             ADD UNIQUE KEY `uniq_payroll_period_scope` (`period_start`, `period_end`, `division_id`, `employee_type`)'
         );
     }
 
@@ -741,7 +1137,12 @@ SQL
 
 }
 
-function fetchPayrollEmployees(PDO $conn, string $periodEnd, ?int $divisionId = null): array
+function fetchPayrollEmployees(
+    PDO $conn,
+    string $periodEnd,
+    ?int $divisionId = null,
+    ?string $employmentStatus = null
+): array
 {
     $query = "SELECT
             `employees`.`id`,
@@ -758,6 +1159,7 @@ function fetchPayrollEmployees(PDO $conn, string $periodEnd, ?int $divisionId = 
             `employees`.`basic_salary`,
             `employees`.`salary_rate`,
             `employees`.`status`,
+            `employees`.`employment_status`,
             `employees`.`date_hired`,
             `employees`.`division_id`,
             `employees`.`e_signature`,
@@ -779,6 +1181,18 @@ function fetchPayrollEmployees(PDO $conn, string $periodEnd, ?int $divisionId = 
     if ($divisionId !== null) {
         $query .= ' AND `employees`.`division_id` = :division_id';
         $params['division_id'] = $divisionId;
+    }
+
+    if ($employmentStatus !== null) {
+        $employmentStatusPlaceholders = [];
+
+        foreach (getPayrollEmploymentStatusFilterValues($employmentStatus) as $index => $statusValue) {
+            $placeholder = 'employment_status_' . $index;
+            $employmentStatusPlaceholders[] = ':' . $placeholder;
+            $params[$placeholder] = $statusValue;
+        }
+
+        $query .= ' AND `employees`.`employment_status` IN (' . implode(', ', $employmentStatusPlaceholders) . ')';
     }
 
     $query .= ' ORDER BY `employees`.`last_name` ASC, `employees`.`first_name` ASC, `employees`.`id` ASC';
@@ -807,6 +1221,7 @@ function fetchPayrollEmployeeByEmail(PDO $conn, string $periodEnd, string $email
             `employees`.`basic_salary`,
             `employees`.`salary_rate`,
             `employees`.`status`,
+            `employees`.`employment_status`,
             `employees`.`date_hired`,
             `employees`.`division_id`,
             `employees`.`e_signature`,
@@ -1330,17 +1745,19 @@ function upsertPayrollHeader(
     PDO $conn,
     array $period,
     ?int $divisionId,
+    ?string $employeeType,
     DateTimeImmutable $generatedAt,
     array $actorContext
 ): int {
     $statement = $conn->prepare(
         'INSERT INTO `payroll`
-            (`payroll_month`, `payroll_year`, `division_id`, `period_start`, `period_end`, `generated_by_actor_id`, `generated_by_actor_name`, `generated_by_actor_role`, `generated_at`)
+            (`payroll_month`, `payroll_year`, `division_id`, `employee_type`, `period_start`, `period_end`, `generated_by_actor_id`, `generated_by_actor_name`, `generated_by_actor_role`, `generated_at`)
          VALUES
-            (:payroll_month, :payroll_year, :division_id, :period_start, :period_end, :generated_by_actor_id, :generated_by_actor_name, :generated_by_actor_role, :generated_at)
+            (:payroll_month, :payroll_year, :division_id, :employee_type, :period_start, :period_end, :generated_by_actor_id, :generated_by_actor_name, :generated_by_actor_role, :generated_at)
          ON DUPLICATE KEY UPDATE
             `payroll_id` = LAST_INSERT_ID(`payroll_id`),
             `division_id` = VALUES(`division_id`),
+            `employee_type` = VALUES(`employee_type`),
             `period_start` = VALUES(`period_start`),
             `period_end` = VALUES(`period_end`),
             `generated_by_actor_id` = VALUES(`generated_by_actor_id`),
@@ -1352,6 +1769,7 @@ function upsertPayrollHeader(
         'payroll_month' => (int) $period['month'],
         'payroll_year' => (int) $period['year'],
         'division_id' => $divisionId,
+        'employee_type' => $employeeType,
         'period_start' => $period['start_date'],
         'period_end' => $period['end_date'],
         'generated_by_actor_id' => $actorContext['actor_id'] ?? null,
@@ -1552,6 +1970,7 @@ function buildPayrollRows(
             'meta' => [
                 'employee_id' => $employee['employee_id'] ?? '',
                 'division' => $employee['division'] ?? '',
+                'employment_status' => $employee['employment_status'] ?? '',
                 'salary_rate' => $employee['salary_rate'] ?? 'Monthly',
                 'status' => $employee['status'] ?? 'Active',
                 'date_hired' => $employee['date_hired'] ?? null,
@@ -1638,6 +2057,51 @@ function formatGeneratedAtValue(?string $value): ?string
     }
 }
 
+function fetchPayrollHeaderRow(PDO $conn, int $payrollId, bool $forUpdate = false): ?array
+{
+    $statement = $conn->prepare(
+        "SELECT
+            `payroll`.`payroll_id`,
+            `payroll`.`payroll_month`,
+            `payroll`.`payroll_year`,
+            `payroll`.`division_id`,
+            `payroll`.`employee_type`,
+            `payroll`.`period_start`,
+            `payroll`.`period_end`,
+            `payroll`.`generated_by_actor_id`,
+            `payroll`.`generated_by_actor_name`,
+            `payroll`.`generated_by_actor_role`,
+            `payroll`.`generated_at`,
+            `payroll`.`chief_division_status`,
+            `payroll`.`chief_reviewed_at`,
+            `payroll`.`chief_reviewed_by_actor_id`,
+            `payroll`.`chief_reviewed_by_actor_name`,
+            `payroll`.`chief_reviewed_by_actor_role`,
+            `payroll`.`hr_head_status`,
+            `payroll`.`hr_head_approved_at`,
+            `payroll`.`hr_head_approved_by_actor_id`,
+            `payroll`.`hr_head_approved_by_actor_name`,
+            `payroll`.`hr_head_approved_by_actor_role`,
+            `payroll`.`regional_director_status`,
+            `payroll`.`regional_approved_at`,
+            `payroll`.`regional_approved_by_actor_id`,
+            `payroll`.`regional_approved_by_actor_name`,
+            `payroll`.`regional_approved_by_actor_role`,
+            COALESCE(`divisions`.`name`, 'All Divisions') AS `division_name`
+         FROM `payroll`
+         LEFT JOIN `divisions` ON `divisions`.`id` = `payroll`.`division_id`
+         WHERE `payroll`.`payroll_id` = :payroll_id
+         LIMIT 1" . ($forUpdate ? ' FOR UPDATE' : '')
+    );
+    $statement->execute([
+        'payroll_id' => $payrollId,
+    ]);
+
+    $headerRow = $statement->fetch();
+
+    return $headerRow ?: null;
+}
+
 function fetchPayrollHistory(PDO $conn): array
 {
     $statement = $conn->query(
@@ -1646,6 +2110,7 @@ function fetchPayrollHistory(PDO $conn): array
             `payroll`.`payroll_month`,
             `payroll`.`payroll_year`,
             `payroll`.`division_id`,
+            `payroll`.`employee_type`,
             `payroll`.`period_start`,
             `payroll`.`period_end`,
             `payroll`.`generated_by_actor_id`,
@@ -1665,6 +2130,7 @@ function fetchPayrollHistory(PDO $conn): array
             `payroll`.`payroll_month`,
             `payroll`.`payroll_year`,
             `payroll`.`division_id`,
+            `payroll`.`employee_type`,
             `payroll`.`period_start`,
             `payroll`.`period_end`,
             `payroll`.`generated_by_actor_id`,
@@ -1681,7 +2147,9 @@ function fetchPayrollHistory(PDO $conn): array
     $historyRows = $statement->fetchAll();
 
     return array_map(static function (array $row): array {
-        $period = buildPayrollPeriod(
+        $period = buildPayrollPeriodFromStoredDates(
+            $row['period_start'] ?? null,
+            $row['period_end'] ?? null,
             (int) ($row['payroll_year'] ?? 0),
             (int) ($row['payroll_month'] ?? 0)
         );
@@ -1689,6 +2157,7 @@ function fetchPayrollHistory(PDO $conn): array
         return [
             'division_id' => isset($row['division_id']) ? (int) $row['division_id'] : null,
             'division_name' => $row['division_name'] ?? 'All Divisions',
+            'employee_type' => $row['employee_type'] ?? null,
             'generated_at' => formatGeneratedAtValue($row['generated_at'] ?? null),
             'generated_by_actor_id' => isset($row['generated_by_actor_id'])
                 ? (int) $row['generated_by_actor_id']
@@ -1711,30 +2180,73 @@ function fetchPayrollHistory(PDO $conn): array
     }, $historyRows);
 }
 
-function fetchPayrollHistoryDetail(PDO $conn, int $payrollId): ?array
+function fetchSelfServicePayslipHistory(PDO $conn, string $email): array
 {
-    $headerStatement = $conn->prepare(
+    $statement = $conn->prepare(
         "SELECT
             `payroll`.`payroll_id`,
             `payroll`.`payroll_month`,
             `payroll`.`payroll_year`,
-            `payroll`.`division_id`,
             `payroll`.`period_start`,
             `payroll`.`period_end`,
-            `payroll`.`generated_by_actor_id`,
-            `payroll`.`generated_by_actor_name`,
-            `payroll`.`generated_by_actor_role`,
             `payroll`.`generated_at`,
-            COALESCE(`divisions`.`name`, 'All Divisions') AS `division_name`
-         FROM `payroll`
-         LEFT JOIN `divisions` ON `divisions`.`id` = `payroll`.`division_id`
-         WHERE `payroll`.`payroll_id` = :payroll_id
-         LIMIT 1"
+            COALESCE(`payroll_divisions`.`name`, `employee_divisions`.`name`, 'All Divisions') AS `division_name`,
+            `payroll_deduction`.`net_pay`,
+            `employees`.`employee_id`,
+            `employees`.`first_name`,
+            `employees`.`middle_name`,
+            `employees`.`last_name`
+         FROM `payroll_deduction`
+         INNER JOIN `payroll` ON `payroll`.`payroll_id` = `payroll_deduction`.`payroll_id`
+         INNER JOIN `employees` ON `employees`.`id` = `payroll_deduction`.`employee_id`
+         LEFT JOIN `divisions` AS `payroll_divisions` ON `payroll_divisions`.`id` = `payroll`.`division_id`
+         LEFT JOIN `divisions` AS `employee_divisions` ON `employee_divisions`.`id` = `employees`.`division_id`
+         WHERE `employees`.`email` = :email
+           AND (
+                `payroll`.`regional_director_status` = :regional_status_approved
+                OR `payroll`.`regional_approved_at` IS NOT NULL
+           )
+         ORDER BY
+            `payroll`.`payroll_year` DESC,
+            `payroll`.`payroll_month` DESC,
+            `payroll`.`generated_at` DESC,
+            `payroll`.`payroll_id` DESC"
     );
-    $headerStatement->execute([
-        'payroll_id' => $payrollId,
+    $statement->execute([
+        'email' => $email,
+        'regional_status_approved' => PAYROLL_REGIONAL_STATUS_APPROVED,
     ]);
-    $headerRow = $headerStatement->fetch();
+    $historyRows = $statement->fetchAll();
+
+    return array_map(static function (array $row): array {
+        $employeeName = trim(implode(' ', array_filter([
+            $row['first_name'] ?? '',
+            $row['middle_name'] ?? '',
+            $row['last_name'] ?? '',
+        ])));
+
+        return [
+            'division_name' => $row['division_name'] ?? 'All Divisions',
+            'employee_id' => $row['employee_id'] ?? '',
+            'full_name' => $employeeName,
+            'generated_at' => formatGeneratedAtValue($row['generated_at'] ?? null),
+            'net_pay' => roundCurrency((float) ($row['net_pay'] ?? 0)),
+            'payroll_id' => (int) ($row['payroll_id'] ?? 0),
+            'period' => buildPayrollPeriodFromStoredDates(
+                $row['period_start'] ?? null,
+                $row['period_end'] ?? null,
+                (int) ($row['payroll_year'] ?? 0),
+                (int) ($row['payroll_month'] ?? 0)
+            ),
+        ];
+    }, $historyRows);
+}
+
+function fetchPayrollHistoryDetail(PDO $conn, int $payrollId): ?array
+{
+    $sessionUser = getSessionUser() ?? [];
+    $currentUserRole = trim((string) ($sessionUser['role'] ?? getActorRole()));
+    $headerRow = fetchPayrollHeaderRow($conn, $payrollId);
 
     if (!$headerRow) {
         return null;
@@ -1749,6 +2261,7 @@ function fetchPayrollHistoryDetail(PDO $conn, int $payrollId): ?array
             `employees`.`last_name`,
             `employees`.`salary_rate`,
             `employees`.`status`,
+            `employees`.`employment_status`,
             `employees`.`date_hired`,
             `employees`.`e_signature`,
             `designations`.`name` AS `designation`,
@@ -1808,6 +2321,7 @@ function fetchPayrollHistoryDetail(PDO $conn, int $payrollId): ?array
             'meta' => [
                 'employee_id' => $detailRow['employee_id'] ?? '',
                 'division' => $detailRow['division_name'] ?? '',
+                'employment_status' => $detailRow['employment_status'] ?? '',
                 'salary_rate' => $detailRow['salary_rate'] ?? 'Monthly',
                 'status' => $detailRow['status'] ?? 'Active',
                 'date_hired' => $detailRow['date_hired'] ?? null,
@@ -1842,22 +2356,544 @@ function fetchPayrollHistoryDetail(PDO $conn, int $payrollId): ?array
         'filters' => [
             'division_id' => isset($headerRow['division_id']) ? (int) $headerRow['division_id'] : null,
             'division_name' => $headerRow['division_name'] ?? 'All Divisions',
+            'employee_type' => $headerRow['employee_type'] ?? null,
         ],
         'generated_at' => formatGeneratedAtValue($headerRow['generated_at'] ?? null),
+        'generated_by_actor_id' => isset($headerRow['generated_by_actor_id'])
+            ? (int) $headerRow['generated_by_actor_id']
+            : null,
+        'generated_by_actor_name' => $headerRow['generated_by_actor_name'] ?? '',
+        'generated_by_actor_role' => $headerRow['generated_by_actor_role'] ?? '',
         'grand_totals' => $grandTotals,
         'payroll_id' => (int) ($headerRow['payroll_id'] ?? 0),
-        'period' => buildPayrollPeriod(
+        'period' => buildPayrollPeriodFromStoredDates(
+            $headerRow['period_start'] ?? null,
+            $headerRow['period_end'] ?? null,
             (int) ($headerRow['payroll_year'] ?? 0),
             (int) ($headerRow['payroll_month'] ?? 0)
         ),
         'preview' => false,
         'row_count' => count($rows),
         'rows' => $rows,
+        'workflow' => buildPayrollWorkflow($headerRow, $currentUserRole),
         'self_service' => false,
     ];
 }
 
+function fetchSelfServicePayslipDetail(PDO $conn, int $payrollId, string $email): ?array
+{
+    $headerRow = fetchPayrollHeaderRow($conn, $payrollId);
+
+    if (!$headerRow || !isPayrollRegionallyApproved($headerRow)) {
+        return null;
+    }
+
+    $detailStatement = $conn->prepare(
+        "SELECT
+            `payroll_deduction`.*,
+            `employees`.`employee_id`,
+            `employees`.`first_name`,
+            `employees`.`middle_name`,
+            `employees`.`last_name`,
+            `employees`.`salary_rate`,
+            `employees`.`status`,
+            `employees`.`employment_status`,
+            `employees`.`date_hired`,
+            `employees`.`e_signature`,
+            `designations`.`name` AS `designation`,
+            `divisions`.`name` AS `division_name`
+         FROM `payroll_deduction`
+         INNER JOIN `employees` ON `employees`.`id` = `payroll_deduction`.`employee_id`
+         LEFT JOIN `designations` ON `designations`.`id` = `employees`.`designation_id`
+         LEFT JOIN `divisions` ON `divisions`.`id` = `employees`.`division_id`
+         WHERE `payroll_deduction`.`payroll_id` = :payroll_id
+           AND `employees`.`email` = :email
+         LIMIT 1"
+    );
+    $detailStatement->execute([
+        'email' => $email,
+        'payroll_id' => $payrollId,
+    ]);
+    $detailRow = $detailStatement->fetch();
+
+    if (!$detailRow) {
+        return null;
+    }
+
+    $deductions = getEmptyDeductionBreakdown();
+
+    foreach (array_keys($deductions) as $deductionKey) {
+        $deductions[$deductionKey] = roundCurrency((float) ($detailRow[$deductionKey] ?? 0));
+    }
+
+    $employeeName = trim(implode(' ', array_filter([
+        $detailRow['first_name'] ?? '',
+        $detailRow['middle_name'] ?? '',
+        $detailRow['last_name'] ?? '',
+    ])));
+    $basicSalary = roundCurrency((float) ($detailRow['basic_salary'] ?? 0));
+    $pera = roundCurrency((float) ($detailRow['pera'] ?? 0));
+    $totalCompensation = roundCurrency((float) ($detailRow['total_compensation'] ?? 0));
+    $totalDeductions = roundCurrency((float) ($detailRow['total_deductions'] ?? 0));
+    $netPay = roundCurrency((float) ($detailRow['net_pay'] ?? 0));
+    $signature = trim((string) ($detailRow['e_signature'] ?? ''));
+
+    $row = [
+        'sequence' => 1,
+        'employee_name' => $employeeName,
+        'designation' => $detailRow['designation'] ?? '',
+        'compensation' => [
+            'bscr' => $basicSalary,
+            'pera' => $pera,
+            'total' => $totalCompensation,
+        ],
+        'deductions' => array_merge($deductions, [
+            'total' => $totalDeductions,
+        ]),
+        'net_pay' => $netPay,
+        'signature' => [
+            'data_url' => $signature !== '' ? $signature : null,
+            'has_signature' => $signature !== '',
+            'label' => $employeeName,
+        ],
+        'meta' => [
+            'employee_id' => $detailRow['employee_id'] ?? '',
+            'division' => $detailRow['division_name'] ?? ($headerRow['division_name'] ?? ''),
+            'employment_status' => $detailRow['employment_status'] ?? '',
+            'salary_rate' => $detailRow['salary_rate'] ?? 'Monthly',
+            'status' => $detailRow['status'] ?? 'Active',
+            'date_hired' => $detailRow['date_hired'] ?? null,
+        ],
+    ];
+
+    $grandTotals = getEmptyGrandTotals();
+    $grandTotals['compensation']['bscr'] = $basicSalary;
+    $grandTotals['compensation']['pera'] = $pera;
+    $grandTotals['compensation']['total'] = $totalCompensation;
+
+    foreach (array_merge($deductions, ['total' => $totalDeductions]) as $deductionKey => $amount) {
+        if (!array_key_exists($deductionKey, $grandTotals['deductions'])) {
+            continue;
+        }
+
+        $grandTotals['deductions'][$deductionKey] = roundCurrency((float) $amount);
+    }
+
+    $grandTotals['net_pay'] = $netPay;
+
+    return [
+        'columns' => getPayrollColumns(),
+        'filters' => [
+            'division_id' => isset($headerRow['division_id']) ? (int) $headerRow['division_id'] : null,
+            'division_name' => $detailRow['division_name'] ?? ($headerRow['division_name'] ?? 'All Divisions'),
+            'employee_type' => $headerRow['employee_type'] ?? null,
+        ],
+        'generated_at' => formatGeneratedAtValue($headerRow['generated_at'] ?? null),
+        'generated_by_actor_id' => isset($headerRow['generated_by_actor_id'])
+            ? (int) $headerRow['generated_by_actor_id']
+            : null,
+        'generated_by_actor_name' => $headerRow['generated_by_actor_name'] ?? '',
+        'generated_by_actor_role' => $headerRow['generated_by_actor_role'] ?? '',
+        'grand_totals' => $grandTotals,
+        'payroll_id' => (int) ($headerRow['payroll_id'] ?? 0),
+        'period' => buildPayrollPeriodFromStoredDates(
+            $headerRow['period_start'] ?? null,
+            $headerRow['period_end'] ?? null,
+            (int) ($headerRow['payroll_year'] ?? 0),
+            (int) ($headerRow['payroll_month'] ?? 0)
+        ),
+        'preview' => false,
+        'row_count' => 1,
+        'rows' => [$row],
+        'self_service' => true,
+    ];
+}
+
+function applyPayrollWorkflowAction(
+    PDO $conn,
+    int $payrollId,
+    string $action,
+    array $actorContext,
+    string $currentUserRole
+): array {
+    $normalizedUserRole = normalizePayrollRole($currentUserRole);
+    $isAdmin = payrollRoleIsAllowed($normalizedUserRole, ['Admin']);
+
+    if ($action === 'chief_review' && !payrollRoleIsAllowed($normalizedUserRole, PAYROLL_CHIEF_REVIEW_ROLES)) {
+        respond(403, [
+            'message' => 'Only the Chief Division reviewer or Admin can review this payroll.',
+        ]);
+    }
+
+    if ($action === 'hr_head_approve' && !payrollRoleIsAllowed($normalizedUserRole, PAYROLL_HR_HEAD_APPROVAL_ROLES)) {
+        respond(403, [
+            'message' => 'Only the HR Head approver or Admin can approve this payroll.',
+        ]);
+    }
+
+    if ($action === 'regional_approve' && !payrollRoleIsAllowed($normalizedUserRole, PAYROLL_REGIONAL_APPROVAL_ROLES)) {
+        respond(403, [
+            'message' => 'Only the Regional Director approver or Admin can approve this payroll.',
+        ]);
+    }
+
+    $conn->beginTransaction();
+
+    try {
+        $headerRow = fetchPayrollHeaderRow($conn, $payrollId, true);
+
+        if ($headerRow === null) {
+            $conn->rollBack();
+            respond(404, [
+                'message' => 'The selected payroll history record was not found.',
+            ]);
+        }
+
+        $chiefReviewed = isPayrollChiefReviewed($headerRow);
+        $hrHeadApproved = isPayrollHrHeadApproved($headerRow);
+        $regionalApproved = isPayrollRegionallyApproved($headerRow);
+        $actorId = $actorContext['actor_id'] ?? null;
+        $actorName = trim((string) ($actorContext['actor_name'] ?? ''));
+        $actorRole = normalizePayrollRole((string) ($actorContext['actor_role'] ?? $normalizedUserRole));
+        $actorDisplayName = $actorName !== '' ? $actorName : 'Unknown User';
+
+        if ($isAdmin && $action !== 'chief_review' && !$chiefReviewed) {
+            $statement = $conn->prepare(
+                "UPDATE `payroll`
+                 SET
+                    `chief_division_status` = :chief_division_status,
+                    `chief_reviewed_at` = :chief_reviewed_at,
+                    `chief_reviewed_by_actor_id` = :chief_reviewed_by_actor_id,
+                    `chief_reviewed_by_actor_name` = :chief_reviewed_by_actor_name,
+                    `chief_reviewed_by_actor_role` = :chief_reviewed_by_actor_role,
+                    `hr_head_status` = CASE
+                        WHEN `hr_head_status` = :hr_head_status_approved
+                            THEN `hr_head_status`
+                        ELSE :hr_head_status_awaiting
+                    END,
+                    `regional_director_status` = CASE
+                        WHEN `regional_director_status` = :regional_status_approved
+                            THEN `regional_director_status`
+                        ELSE :regional_status_awaiting
+                    END
+                 WHERE `payroll_id` = :payroll_id"
+            );
+            $statement->execute([
+                'chief_division_status' => PAYROLL_CHIEF_STATUS_REVIEWED,
+                'chief_reviewed_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'chief_reviewed_by_actor_id' => $actorId,
+                'chief_reviewed_by_actor_name' => $actorDisplayName,
+                'chief_reviewed_by_actor_role' => $actorRole,
+                'hr_head_status_approved' => PAYROLL_HR_HEAD_STATUS_APPROVED,
+                'hr_head_status_awaiting' => PAYROLL_HR_HEAD_STATUS_AWAITING,
+                'regional_status_approved' => PAYROLL_REGIONAL_STATUS_APPROVED,
+                'regional_status_awaiting' => PAYROLL_REGIONAL_STATUS_AWAITING,
+                'payroll_id' => $payrollId,
+            ]);
+            $chiefReviewed = true;
+        }
+
+        if ($isAdmin && $action === 'regional_approve' && !$hrHeadApproved) {
+            $statement = $conn->prepare(
+                "UPDATE `payroll`
+                 SET
+                    `hr_head_status` = :hr_head_status,
+                    `hr_head_approved_at` = :hr_head_approved_at,
+                    `hr_head_approved_by_actor_id` = :hr_head_approved_by_actor_id,
+                    `hr_head_approved_by_actor_name` = :hr_head_approved_by_actor_name,
+                    `hr_head_approved_by_actor_role` = :hr_head_approved_by_actor_role,
+                    `regional_director_status` = CASE
+                        WHEN `regional_director_status` = :regional_status_approved
+                            THEN `regional_director_status`
+                        ELSE :regional_status_awaiting
+                    END
+                 WHERE `payroll_id` = :payroll_id"
+            );
+            $statement->execute([
+                'hr_head_status' => PAYROLL_HR_HEAD_STATUS_APPROVED,
+                'hr_head_approved_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'hr_head_approved_by_actor_id' => $actorId,
+                'hr_head_approved_by_actor_name' => $actorDisplayName,
+                'hr_head_approved_by_actor_role' => $actorRole,
+                'regional_status_approved' => PAYROLL_REGIONAL_STATUS_APPROVED,
+                'regional_status_awaiting' => PAYROLL_REGIONAL_STATUS_AWAITING,
+                'payroll_id' => $payrollId,
+            ]);
+            $hrHeadApproved = true;
+        }
+
+        if ($action === 'chief_review') {
+            if ($chiefReviewed) {
+                $conn->rollBack();
+                return [
+                    'changed' => false,
+                    'message' => 'This payroll has already been reviewed by the Chief Division stage.',
+                ];
+            }
+
+            $statement = $conn->prepare(
+                "UPDATE `payroll`
+                 SET
+                    `chief_division_status` = :chief_division_status,
+                    `chief_reviewed_at` = :chief_reviewed_at,
+                    `chief_reviewed_by_actor_id` = :chief_reviewed_by_actor_id,
+                    `chief_reviewed_by_actor_name` = :chief_reviewed_by_actor_name,
+                    `chief_reviewed_by_actor_role` = :chief_reviewed_by_actor_role,
+                    `hr_head_status` = CASE
+                        WHEN `hr_head_status` = :hr_head_status_approved
+                            THEN `hr_head_status`
+                        ELSE :hr_head_status_awaiting
+                    END,
+                    `regional_director_status` = CASE
+                        WHEN `regional_director_status` = :regional_status_approved
+                            THEN `regional_director_status`
+                        ELSE :regional_status_awaiting
+                    END
+                 WHERE `payroll_id` = :payroll_id"
+            );
+            $statement->execute([
+                'chief_division_status' => PAYROLL_CHIEF_STATUS_REVIEWED,
+                'chief_reviewed_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'chief_reviewed_by_actor_id' => $actorId,
+                'chief_reviewed_by_actor_name' => $actorDisplayName,
+                'chief_reviewed_by_actor_role' => $actorRole,
+                'hr_head_status_approved' => PAYROLL_HR_HEAD_STATUS_APPROVED,
+                'hr_head_status_awaiting' => PAYROLL_HR_HEAD_STATUS_AWAITING,
+                'regional_status_approved' => PAYROLL_REGIONAL_STATUS_APPROVED,
+                'regional_status_awaiting' => PAYROLL_REGIONAL_STATUS_AWAITING,
+                'payroll_id' => $payrollId,
+            ]);
+
+            $conn->commit();
+
+            return [
+                'changed' => true,
+                'message' => 'Payroll reviewed successfully. It is now awaiting HR Head approval.',
+            ];
+        }
+
+        if (!$chiefReviewed) {
+            $conn->rollBack();
+            respond(409, [
+                'message' => 'Chief Division review must be completed before continuing.',
+            ]);
+        }
+
+        if ($action === 'hr_head_approve') {
+            if ($regionalApproved) {
+                $conn->rollBack();
+                return [
+                    'changed' => false,
+                    'message' => 'This payroll has already been approved by the Regional Director stage.',
+                ];
+            }
+
+            if ($hrHeadApproved) {
+                $conn->rollBack();
+                return [
+                    'changed' => false,
+                    'message' => 'This payroll has already been approved by the HR Head stage.',
+                ];
+            }
+
+            $statement = $conn->prepare(
+                "UPDATE `payroll`
+                 SET
+                    `hr_head_status` = :hr_head_status,
+                    `hr_head_approved_at` = :hr_head_approved_at,
+                    `hr_head_approved_by_actor_id` = :hr_head_approved_by_actor_id,
+                    `hr_head_approved_by_actor_name` = :hr_head_approved_by_actor_name,
+                    `hr_head_approved_by_actor_role` = :hr_head_approved_by_actor_role,
+                    `regional_director_status` = CASE
+                        WHEN `regional_director_status` = :regional_status_approved
+                            THEN `regional_director_status`
+                        ELSE :regional_status_awaiting
+                    END
+                 WHERE `payroll_id` = :payroll_id"
+            );
+            $statement->execute([
+                'hr_head_status' => PAYROLL_HR_HEAD_STATUS_APPROVED,
+                'hr_head_approved_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+                'hr_head_approved_by_actor_id' => $actorId,
+                'hr_head_approved_by_actor_name' => $actorDisplayName,
+                'hr_head_approved_by_actor_role' => $actorRole,
+                'regional_status_approved' => PAYROLL_REGIONAL_STATUS_APPROVED,
+                'regional_status_awaiting' => PAYROLL_REGIONAL_STATUS_AWAITING,
+                'payroll_id' => $payrollId,
+            ]);
+
+            $conn->commit();
+
+            return [
+                'changed' => true,
+                'message' => 'Payroll approved successfully by the HR Head stage. It is now awaiting Regional Director approval.',
+            ];
+        }
+
+        if (!$hrHeadApproved) {
+            $conn->rollBack();
+            respond(409, [
+                'message' => 'HR Head approval must be completed before Regional Director approval.',
+            ]);
+        }
+
+        if ($regionalApproved) {
+            $conn->rollBack();
+            return [
+                'changed' => false,
+                'message' => 'This payroll has already been approved by the Regional Director stage.',
+            ];
+        }
+
+        $statement = $conn->prepare(
+            "UPDATE `payroll`
+             SET
+                `regional_director_status` = :regional_director_status,
+                `regional_approved_at` = :regional_approved_at,
+                `regional_approved_by_actor_id` = :regional_approved_by_actor_id,
+                `regional_approved_by_actor_name` = :regional_approved_by_actor_name,
+                `regional_approved_by_actor_role` = :regional_approved_by_actor_role
+             WHERE `payroll_id` = :payroll_id"
+        );
+        $statement->execute([
+            'regional_director_status' => PAYROLL_REGIONAL_STATUS_APPROVED,
+            'regional_approved_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+            'regional_approved_by_actor_id' => $actorId,
+            'regional_approved_by_actor_name' => $actorDisplayName,
+            'regional_approved_by_actor_role' => $actorRole,
+            'payroll_id' => $payrollId,
+        ]);
+
+        $conn->commit();
+
+        return [
+            'changed' => true,
+            'message' => 'Payroll approved successfully by the Regional Director stage. The payroll is now finalized and available in payslips.',
+        ];
+    } catch (Throwable $exception) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+
+        throw $exception;
+    }
+}
+
 try {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        requireAllowedRole();
+        ensurePayrollTablesExist($conn);
+        ensureLoansTablesExist($conn);
+
+        $payload = parseJsonPayload();
+        $divisionId = getValidatedDivisionIdFromPayload($conn, $payload);
+        $selectedDivision = fetchDivisionById($conn, $divisionId);
+        $employeeType = getValidatedEmployeeTypeFromPayload($payload);
+        $period = buildPayrollPeriodFromRange(
+            trim((string) ($payload['period_start'] ?? '')),
+            trim((string) ($payload['period_end'] ?? ''))
+        );
+        $employees = fetchPayrollEmployees($conn, $period['end_date'], $divisionId, $employeeType);
+
+        if ($employees === []) {
+            respond(404, [
+                'message' => sprintf(
+                    'No active %s employees matched the selected payroll period in %s.',
+                    $employeeType,
+                    $selectedDivision['name'] ?? 'the selected division'
+                ),
+            ]);
+        }
+
+        $employeeIds = array_values(array_filter(array_map(
+            static fn(array $employee): int => (int) ($employee['id'] ?? 0),
+            $employees
+        )));
+        $generatedAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $actorContext = getActorContext();
+
+        $conn->beginTransaction();
+
+        $payrollId = upsertPayrollHeader(
+            $conn,
+            $period,
+            $divisionId,
+            $employeeType,
+            $generatedAt,
+            $actorContext
+        );
+        $loanDeductionsByEmployee = applyLoansForPayroll($conn, $payrollId, $period, $employeeIds);
+        $payrollData = buildPayrollRows($conn, $employees, $period, $loanDeductionsByEmployee);
+        replacePayrollDeductionRows($conn, $payrollId, $payrollData['detail_rows']);
+
+        $conn->commit();
+
+        respond(201, [
+            'columns' => getPayrollColumns(),
+            'filters' => [
+                'division_id' => $divisionId,
+                'division_name' => $selectedDivision['name'] ?? 'All Divisions',
+                'employee_type' => $employeeType,
+            ],
+            'generated_at' => $generatedAt->format(DATE_ATOM),
+            'grand_totals' => $payrollData['grand_totals'],
+            'payroll_id' => $payrollId,
+            'period' => $period,
+            'preview' => false,
+            'rows' => $payrollData['rows'],
+            'row_count' => count($payrollData['rows']),
+            'workflow' => buildPayrollWorkflow([
+                'chief_division_status' => PAYROLL_CHIEF_STATUS_PENDING,
+                'chief_reviewed_at' => null,
+                'chief_reviewed_by_actor_name' => '',
+                'chief_reviewed_by_actor_role' => '',
+                'hr_head_status' => PAYROLL_HR_HEAD_STATUS_AWAITING,
+                'hr_head_approved_at' => null,
+                'hr_head_approved_by_actor_name' => '',
+                'hr_head_approved_by_actor_role' => '',
+                'regional_director_status' => PAYROLL_REGIONAL_STATUS_AWAITING,
+                'regional_approved_at' => null,
+                'regional_approved_by_actor_name' => '',
+                'regional_approved_by_actor_role' => '',
+            ], trim((string) (getSessionUser()['role'] ?? getActorRole()))),
+            'self_service' => false,
+        ]);
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'PUT') {
+        ensurePayrollTablesExist($conn);
+
+        $workflowUser = requirePayrollWorkflowAccess();
+        $payrollId = getPayrollIdFromQuery();
+
+        if ($payrollId === null) {
+            respond(422, [
+                'message' => 'Please provide a payroll id before updating the workflow.',
+            ]);
+        }
+
+        $payload = parseJsonPayload();
+        $action = getValidatedWorkflowActionFromPayload($payload);
+        $actionResult = applyPayrollWorkflowAction(
+            $conn,
+            $payrollId,
+            $action,
+            getCurrentActorContext(),
+            trim((string) ($workflowUser['role'] ?? ''))
+        );
+        $historyDetail = fetchPayrollHistoryDetail($conn, $payrollId);
+
+        if ($historyDetail === null) {
+            respond(404, [
+                'message' => 'The selected payroll history record was not found.',
+            ]);
+        }
+
+        respond(200, array_merge($historyDetail, [
+            'message' => $actionResult['message'],
+        ]));
+    }
+
     if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
         respond(405, [
             'message' => 'Method not allowed.',
@@ -1865,8 +2901,32 @@ try {
     }
 
     if (getHistoryFlag()) {
-        requireAllowedRole();
         ensurePayrollTablesExist($conn);
+
+        if (getSelfServiceFlag()) {
+            $selfServiceActor = requireSelfServiceActor($conn);
+            $selfServiceEmail = trim((string) ($selfServiceActor['email'] ?? ''));
+            $historyPayrollId = getPayrollIdFromQuery();
+
+            if ($historyPayrollId !== null) {
+                $historyDetail = fetchSelfServicePayslipDetail($conn, $historyPayrollId, $selfServiceEmail);
+
+                if ($historyDetail === null) {
+                    respond(404, [
+                        'message' => 'The selected payslip record was not found for this account.',
+                    ]);
+                }
+
+                respond(200, $historyDetail);
+            }
+
+            respond(200, [
+                'history' => fetchSelfServicePayslipHistory($conn, $selfServiceEmail),
+                'self_service' => true,
+            ]);
+        }
+
+        requirePayrollWorkflowAccess();
 
         $historyPayrollId = getPayrollIdFromQuery();
 
@@ -1902,6 +2962,7 @@ try {
     $previewOnly = $selfServiceMode ? true : getPreviewFlag();
     $divisionId = null;
     $selectedDivision = null;
+    $employeeType = null;
 
     if ($selfServiceMode) {
         $selfEmployee = fetchPayrollEmployeeByEmail(
@@ -1952,7 +3013,7 @@ try {
 
         $conn->beginTransaction();
 
-        $payrollId = upsertPayrollHeader($conn, $period, $divisionId, $generatedAt, $actorContext);
+        $payrollId = upsertPayrollHeader($conn, $period, $divisionId, $employeeType, $generatedAt, $actorContext);
         $loanDeductionsByEmployee = applyLoansForPayroll($conn, $payrollId, $period, $employeeIds);
         $payrollData = buildPayrollRows($conn, $employees, $period, $loanDeductionsByEmployee);
         replacePayrollDeductionRows($conn, $payrollId, $payrollData['detail_rows']);
@@ -1965,6 +3026,7 @@ try {
         'filters' => [
             'division_id' => $divisionId,
             'division_name' => $selectedDivision['name'] ?? '',
+            'employee_type' => $employeeType,
         ],
         'generated_at' => $generatedAt->format(DATE_ATOM),
         'grand_totals' => $payrollData['grand_totals'],

@@ -2,13 +2,11 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
-  Filter,
   RotateCcw,
   Save,
   Search,
   ShieldCheck,
   UserCog,
-  Users,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '../../services/api';
@@ -17,6 +15,7 @@ import {
   ACTION_LABELS,
   buildRolePermissionEntries,
   countEnabledPermissions,
+  getRoleDescription,
   getModuleActions,
   MODULES_BY_CATEGORY,
   PERMISSIONS_UPDATED_EVENT,
@@ -81,6 +80,18 @@ function normalizeActionSet(actions = []) {
   return Array.from(new Set((Array.isArray(actions) ? actions : []).filter(Boolean))).sort();
 }
 
+function getActionSummary(permission) {
+  if (!permission?.is_enabled) {
+    return 'No access';
+  }
+
+  const actionLabels = (Array.isArray(permission.actions) ? permission.actions : [])
+    .filter(Boolean)
+    .map((actionKey) => ACTION_LABELS[actionKey] ?? actionKey);
+
+  return actionLabels.length ? actionLabels.join(', ') : 'Enabled';
+}
+
 function isPermissionOverride(permission, basePermission) {
   if (!basePermission) {
     return true;
@@ -133,7 +144,7 @@ function createUserSnapshot(payload, roles) {
 
 function getFilterSummary(categoryFilter, searchValue) {
   if (searchValue && categoryFilter !== ALL_CATEGORIES) {
-    return `${categoryFilter} • "${searchValue}"`;
+    return `${categoryFilter} â€¢ "${searchValue}"`;
   }
 
   if (searchValue) {
@@ -145,6 +156,159 @@ function getFilterSummary(categoryFilter, searchValue) {
   }
 
   return 'No extra filters';
+}
+
+function toDomIdSegment(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildCategoryGroups(
+  permissions = [],
+  { applyFilters = false, categoryFilter = ALL_CATEGORIES, searchValue = '' } = {},
+) {
+  const searchNeedle = searchValue.trim().toLowerCase();
+
+  return MODULES_BY_CATEGORY.map((categoryGroup) => {
+    const visiblePermissions = permissions.filter((permission) => {
+      if (permission.category !== categoryGroup.category) {
+        return false;
+      }
+
+      if (!applyFilters) {
+        return true;
+      }
+
+      const matchesCategory =
+        categoryFilter === ALL_CATEGORIES || permission.category === categoryFilter;
+      const searchableText =
+        `${permission.module_name} ${permission.description} ${permission.module_key}`.toLowerCase();
+      const matchesSearch = !searchNeedle || searchableText.includes(searchNeedle);
+
+      return matchesCategory && matchesSearch;
+    });
+
+    return {
+      category: categoryGroup.category,
+      permissions: visiblePermissions,
+    };
+  }).filter((categoryGroup) => categoryGroup.permissions.length > 0);
+}
+
+function countVisibleModules(categoryGroups = []) {
+  return categoryGroups.reduce(
+    (visibleCount, categoryGroup) => visibleCount + categoryGroup.permissions.length,
+    0,
+  );
+}
+
+function PermissionModuleGroups({
+  categoryGroups,
+  expandedActions,
+  scopeBadgeLabel,
+  scopeKey,
+  onToggleActionsPanel,
+  onToggleModuleAction,
+  onToggleModulePermission,
+}) {
+  return categoryGroups.map((categoryGroup) => (
+    <section className="permission-role-card-section" key={`${scopeKey}-${categoryGroup.category}`}>
+      <p className="permission-role-card-section-label">{categoryGroup.category}</p>
+
+      <div className="permission-role-module-list">
+        {categoryGroup.permissions.map((permission) => {
+          const availableActions = getModuleActions(permission.module_key, permission.actions);
+          const hasActionChecklist = availableActions.some((actionKey) => actionKey !== 'view');
+          const panelKey = `${scopeKey}:${permission.module_key}`;
+          const isExpanded = Boolean(expandedActions[panelKey]);
+          const moduleId = `${scopeKey}-${toDomIdSegment(permission.module_key)}`;
+
+          return (
+            <article
+              className={`permission-role-module-row${
+                permission.is_enabled ? '' : ' is-disabled'
+              }`}
+              key={`${scopeKey}-${permission.module_key}`}
+            >
+              <div className="permission-role-module-main">
+                <label className="permission-module-checkbox" htmlFor={moduleId}>
+                  <input
+                    checked={permission.is_enabled}
+                    id={moduleId}
+                    onChange={(event) =>
+                      onToggleModulePermission(permission.module_key, event.target.checked)
+                    }
+                    type="checkbox"
+                  />
+                  <span className="permission-checkbox-custom" />
+                </label>
+
+                <div className="permission-role-module-copy">
+                  <strong>{permission.module_name}</strong>
+                  <p>{permission.description}</p>
+                </div>
+
+                <div className="permission-role-module-meta">
+                  <span className="permission-role-module-status">
+                    {scopeBadgeLabel(permission)}
+                  </span>
+
+                  <span className="permission-role-module-actions-summary">
+                    {getActionSummary(permission)}
+                  </span>
+
+                  {hasActionChecklist ? (
+                    <button
+                      aria-expanded={isExpanded}
+                      className="permission-actions-toggle"
+                      onClick={() => onToggleActionsPanel(scopeKey, permission.module_key)}
+                      type="button"
+                    >
+                      {isExpanded ? 'Hide Actions' : 'Show Actions'}
+                      {isExpanded ? (
+                        <ChevronUp size={14} strokeWidth={2.2} />
+                      ) : (
+                        <ChevronDown size={14} strokeWidth={2.2} />
+                      )}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {hasActionChecklist && isExpanded ? (
+                <div className="permission-role-module-actions">
+                  {availableActions.map((actionKey) => {
+                    const actionId = `${moduleId}-${toDomIdSegment(actionKey)}`;
+
+                    return (
+                      <label className="permission-action-pill" htmlFor={actionId} key={actionKey}>
+                        <input
+                          checked={permission.actions.includes(actionKey)}
+                          disabled={!permission.is_enabled}
+                          id={actionId}
+                          onChange={(event) =>
+                            onToggleModuleAction(
+                              permission.module_key,
+                              actionKey,
+                              event.target.checked,
+                            )
+                          }
+                          type="checkbox"
+                        />
+                        <span>{ACTION_LABELS[actionKey] ?? actionKey}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  ));
 }
 
 export default function PermissionManagement() {
@@ -165,6 +329,18 @@ export default function PermissionManagement() {
 
   useEffect(() => {
     void loadEditorCatalog();
+  }, []);
+
+  useEffect(() => {
+    const handlePermissionsUpdated = () => {
+      void loadEditorCatalog();
+    };
+
+    window.addEventListener(PERMISSIONS_UPDATED_EVENT, handlePermissionsUpdated);
+
+    return () => {
+      window.removeEventListener(PERMISSIONS_UPDATED_EVENT, handlePermissionsUpdated);
+    };
   }, []);
 
   useEffect(() => {
@@ -364,19 +540,45 @@ export default function PermissionManagement() {
     });
   };
 
-  const updateCurrentPermissions = (updater) => {
-    if (selectedScope === ROLE_SCOPE) {
-      updateRolePermissions(selectedRoleId, updater);
-      return;
-    }
+  const selectedRole = findRoleById(roles, selectedRoleId);
+  const filteredUsers = users.filter(
+    (user) => !selectedRole || user.role === selectedRole.role_name,
+  );
+  const selectedUserRecord = filteredUsers.find((user) => user.id === Number(selectedUserId)) ?? null;
+  const selectedUserSnapshot = selectedUserRecord
+    ? userSnapshots[selectedUserRecord.id] ?? null
+    : null;
+  const currentTargetPermissions = selectedUserSnapshot?.permissions ?? [];
+  const currentOverrideCount = currentTargetPermissions.filter(
+    (permission) => permission.is_override,
+  ).length;
+  const targetLabel = selectedUserRecord?.username ?? 'Select a user';
+  const targetDescription = selectedUserSnapshot
+    ? `Overrides are applied on top of the ${selectedUserSnapshot.role_name} template.`
+    : 'Choose a user to create a module-specific access override.';
+  const filteredCategories = buildCategoryGroups(currentTargetPermissions, {
+    applyFilters: true,
+    categoryFilter,
+    searchValue: moduleSearch,
+  });
+  const filteredModuleCount = countVisibleModules(filteredCategories);
+  const categoryOptions = [ALL_CATEGORIES, ...MODULES_BY_CATEGORY.map(({ category }) => category)];
+  const isSavingCurrentTarget = savingTarget === `user:${selectedUserId}`;
+  const roleCardEntries = roles.map((role) => {
+    const roleCategories = buildCategoryGroups(role.permissions);
 
-    if (selectedUserId) {
-      updateUserPermissions(Number(selectedUserId), updater);
-    }
-  };
+    return {
+      ...role,
+      activeUserCount: getRoleUserCount(users, role.role_name),
+      enabledCount: countEnabledPermissions(role.permissions),
+      filteredCategories: roleCategories,
+      visibleModuleCount: countVisibleModules(roleCategories),
+      isSaving: savingTarget === `role:${role.role_id}`,
+    };
+  });
 
-  const toggleModulePermission = (moduleKey, isEnabled) => {
-    updateCurrentPermissions((permissions) =>
+  const toggleRoleModulePermission = (roleId, moduleKey, isEnabled) => {
+    updateRolePermissions(roleId, (permissions) =>
       permissions.map((permission) =>
         permission.module_key === moduleKey
           ? {
@@ -388,8 +590,8 @@ export default function PermissionManagement() {
     );
   };
 
-  const toggleModuleAction = (moduleKey, actionKey, isEnabled) => {
-    updateCurrentPermissions((permissions) =>
+  const toggleRoleModuleAction = (roleId, moduleKey, actionKey, isEnabled) => {
+    updateRolePermissions(roleId, (permissions) =>
       permissions.map((permission) =>
         permission.module_key === moduleKey
           ? {
@@ -401,113 +603,91 @@ export default function PermissionManagement() {
     );
   };
 
-  const selectedRole = findRoleById(roles, selectedRoleId);
-  const filteredUsers = users.filter(
-    (user) => !selectedRole || user.role === selectedRole.role_name,
-  );
-  const selectedUserRecord = filteredUsers.find((user) => user.id === Number(selectedUserId)) ?? null;
-  const selectedUserSnapshot = selectedUserRecord
-    ? userSnapshots[selectedUserRecord.id] ?? null
-    : null;
-  const currentTargetPermissions =
-    selectedScope === ROLE_SCOPE
-      ? selectedRole?.permissions ?? []
-      : selectedUserSnapshot?.permissions ?? [];
-  const currentEnabledCount = countEnabledPermissions(currentTargetPermissions);
-  const currentOverrideCount =
-    selectedScope === USER_SCOPE
-      ? currentTargetPermissions.filter((permission) => permission.is_override).length
-      : 0;
-  const targetLabel =
-    selectedScope === ROLE_SCOPE
-      ? selectedRole?.role_name ?? 'Select a role'
-      : selectedUserRecord?.username ?? 'Select a user';
-  const targetDescription =
-    selectedScope === ROLE_SCOPE
-      ? selectedRole
-        ? `${getRoleUserCount(users, selectedRole.role_name)} active users currently inherit this template.`
-        : 'Choose a role to configure its default module access.'
-      : selectedUserSnapshot
-        ? `Overrides are applied on top of the ${selectedUserSnapshot.role_name} template.`
-        : 'Choose a user to create a module-specific access override.';
-  const filteredCategories = MODULES_BY_CATEGORY.map((categoryGroup) => {
-    const permissions = currentTargetPermissions.filter((permission) => {
-      const matchesCategory =
-        categoryFilter === ALL_CATEGORIES || permission.category === categoryFilter;
-      const searchNeedle = moduleSearch.trim().toLowerCase();
-      const searchableText = `${permission.module_name} ${permission.description} ${permission.module_key}`.toLowerCase();
-      const matchesSearch = !searchNeedle || searchableText.includes(searchNeedle);
-
-      return permission.category === categoryGroup.category && matchesCategory && matchesSearch;
-    });
-
-    return {
-      category: categoryGroup.category,
-      permissions,
-    };
-  }).filter((categoryGroup) => categoryGroup.permissions.length > 0);
-  const filteredModuleCount = filteredCategories.reduce(
-    (count, categoryGroup) => count + categoryGroup.permissions.length,
-    0,
-  );
-  const categoryOptions = [ALL_CATEGORIES, ...MODULES_BY_CATEGORY.map(({ category }) => category)];
-  const isSavingCurrentTarget =
-    savingTarget ===
-    (selectedScope === ROLE_SCOPE ? `role:${selectedRoleId}` : `user:${selectedUserId}`);
-
-  const saveCurrentPermissions = async () => {
-    if (selectedScope === ROLE_SCOPE) {
-      if (!selectedRole) {
-        return;
-      }
-
-      const confirmation = await Swal.fire({
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: '#0f9f6e',
-        confirmButtonText: 'Save',
-        icon: 'question',
-        showCancelButton: true,
-        text: `Save permission changes for ${selectedRole.role_name}?`,
-        title: 'Save role template',
-      });
-
-      if (!confirmation.isConfirmed) {
-        return;
-      }
-
-      setSavingTarget(`role:${selectedRole.role_id}`);
-      setError('');
-
-      try {
-        await api.post('/permissions.php', {
-          permissions: selectedRole.permissions.map(toPermissionPayload),
-          role_id: selectedRole.role_id,
-        });
-
-        setUserSnapshots({});
-        window.dispatchEvent(new Event(PERMISSIONS_UPDATED_EVENT));
-        const successCopy = `${selectedRole.role_name} template saved successfully.`;
-        showSuccessMessage(successCopy);
-        await showActionToast('success', successCopy);
-      } catch (requestError) {
-        const errorCopy = `Failed to save ${selectedRole.role_name} template. Please try again.`;
-        setError(errorCopy);
-        console.error('Error saving role permissions:', requestError);
-        await Swal.fire({
-          confirmButtonColor: '#2563eb',
-          confirmButtonText: 'OK',
-          icon: 'error',
-          text: errorCopy,
-          title: 'Save failed',
-        });
-        await loadEditorCatalog();
-      } finally {
-        setSavingTarget('');
-      }
-
+  const toggleUserModulePermission = (moduleKey, isEnabled) => {
+    if (!selectedUserId) {
       return;
     }
 
+    updateUserPermissions(Number(selectedUserId), (permissions) =>
+      permissions.map((permission) =>
+        permission.module_key === moduleKey
+          ? {
+              ...permission,
+              is_enabled: isEnabled,
+            }
+          : permission,
+      ),
+    );
+  };
+
+  const toggleUserModuleAction = (moduleKey, actionKey, isEnabled) => {
+    if (!selectedUserId) {
+      return;
+    }
+
+    updateUserPermissions(Number(selectedUserId), (permissions) =>
+      permissions.map((permission) =>
+        permission.module_key === moduleKey
+          ? {
+              ...permission,
+              actions: togglePermissionAction(permission.actions, actionKey, isEnabled),
+            }
+          : permission,
+      ),
+    );
+  };
+
+  const saveRolePermissions = async (roleEntry) => {
+    if (!roleEntry) {
+      return;
+    }
+
+    const confirmation = await Swal.fire({
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#0f9f6e',
+      confirmButtonText: 'Save',
+      icon: 'question',
+      showCancelButton: true,
+      text: `Save permission changes for ${roleEntry.role_name}?`,
+      title: 'Save role template',
+    });
+
+    if (!confirmation.isConfirmed) {
+      return;
+    }
+
+    setSavingTarget(`role:${roleEntry.role_id}`);
+    setError('');
+
+    try {
+      await api.post('/permissions.php', {
+        permissions: roleEntry.permissions.map(toPermissionPayload),
+        role_id: roleEntry.role_id,
+      });
+
+      setUserSnapshots({});
+      window.dispatchEvent(new Event(PERMISSIONS_UPDATED_EVENT));
+      const successCopy = `${roleEntry.role_name} template saved successfully.`;
+      showSuccessMessage(successCopy);
+      await showActionToast('success', successCopy);
+    } catch (requestError) {
+      const errorCopy = `Failed to save ${roleEntry.role_name} template. Please try again.`;
+      setError(errorCopy);
+      console.error('Error saving role permissions:', requestError);
+      await Swal.fire({
+        confirmButtonColor: '#2563eb',
+        confirmButtonText: 'OK',
+        icon: 'error',
+        text: errorCopy,
+        title: 'Save failed',
+      });
+      await loadEditorCatalog();
+    } finally {
+      setSavingTarget('');
+    }
+  };
+
+  const saveCurrentPermissions = async () => {
     if (!selectedUserRecord || !selectedUserSnapshot) {
       return;
     }
@@ -557,66 +737,64 @@ export default function PermissionManagement() {
     }
   };
 
-  const resetCurrentTarget = async () => {
-    if (selectedScope === ROLE_SCOPE) {
-      if (!selectedRole) {
-        return;
-      }
-
-      const confirmation = await Swal.fire({
-        cancelButtonText: 'Cancel',
-        confirmButtonColor: '#d97706',
-        confirmButtonText: 'Disable',
-        icon: 'warning',
-        showCancelButton: true,
-        text: `Disable all module access for ${selectedRole.role_name}?`,
-        title: 'Disable role template',
-      });
-
-      if (!confirmation.isConfirmed) {
-        return;
-      }
-
-      const disabledPermissions = selectedRole.permissions.map((permission) => ({
-        ...permission,
-        is_enabled: false,
-      }));
-
-      updateRolePermissions(selectedRole.role_id, () => disabledPermissions);
-      setSavingTarget(`role:${selectedRole.role_id}`);
-      setError('');
-
-      try {
-        await api.delete('/permissions.php', {
-          data: {
-            role_id: selectedRole.role_id,
-          },
-        });
-
-        setUserSnapshots({});
-        window.dispatchEvent(new Event(PERMISSIONS_UPDATED_EVENT));
-        const successCopy = `${selectedRole.role_name} template disabled successfully.`;
-        showSuccessMessage(successCopy);
-        await showActionToast('success', successCopy);
-      } catch (requestError) {
-        const errorCopy = `Failed to disable ${selectedRole.role_name} template. Please try again.`;
-        setError(errorCopy);
-        console.error('Error disabling role permissions:', requestError);
-        await Swal.fire({
-          confirmButtonColor: '#2563eb',
-          confirmButtonText: 'OK',
-          icon: 'error',
-          text: errorCopy,
-          title: 'Update failed',
-        });
-        await loadEditorCatalog();
-      } finally {
-        setSavingTarget('');
-      }
-
+  const disableRolePermissions = async (roleEntry) => {
+    if (!roleEntry) {
       return;
     }
 
+    const confirmation = await Swal.fire({
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#d97706',
+      confirmButtonText: 'Disable',
+      icon: 'warning',
+      showCancelButton: true,
+      text: `Disable all module access for ${roleEntry.role_name}?`,
+      title: 'Disable role template',
+    });
+
+    if (!confirmation.isConfirmed) {
+      return;
+    }
+
+    const disabledPermissions = roleEntry.permissions.map((permission) => ({
+      ...permission,
+      is_enabled: false,
+    }));
+
+    updateRolePermissions(roleEntry.role_id, () => disabledPermissions);
+    setSavingTarget(`role:${roleEntry.role_id}`);
+    setError('');
+
+    try {
+      await api.delete('/permissions.php', {
+        data: {
+          role_id: roleEntry.role_id,
+        },
+      });
+
+      setUserSnapshots({});
+      window.dispatchEvent(new Event(PERMISSIONS_UPDATED_EVENT));
+      const successCopy = `${roleEntry.role_name} template disabled successfully.`;
+      showSuccessMessage(successCopy);
+      await showActionToast('success', successCopy);
+    } catch (requestError) {
+      const errorCopy = `Failed to disable ${roleEntry.role_name} template. Please try again.`;
+      setError(errorCopy);
+      console.error('Error disabling role permissions:', requestError);
+      await Swal.fire({
+        confirmButtonColor: '#2563eb',
+        confirmButtonText: 'OK',
+        icon: 'error',
+        text: errorCopy,
+        title: 'Update failed',
+      });
+      await loadEditorCatalog();
+    } finally {
+      setSavingTarget('');
+    }
+  };
+
+  const resetCurrentTarget = async () => {
     if (!selectedUserRecord || !selectedUserSnapshot) {
       return;
     }
@@ -696,19 +874,40 @@ export default function PermissionManagement() {
 
   return (
     <section className="permission-management-page">
-      <header className="permission-hero">
-        <div className="permission-hero-copy">
-          <p className="dashboard-section-kicker">Permissions</p>
-          <h2>Permission Control Center</h2>
-          <p className="dashboard-section-copy">
-            Redesign module access by role template, then narrow it down to a specific
-            user when someone needs a custom setup.
+      <header className="permission-page-head">
+        <div className="permission-page-title">
+          <h2>Permissions</h2>
+          <p>
+            {selectedScope === ROLE_SCOPE
+              ? 'Use the cards to allow or restrict access for every role in the system.'
+              : 'Select a role and employee to create a custom access override without changing the base template.'}
           </p>
         </div>
 
-        <div className="permission-hero-pill">
-          <ShieldCheck size={18} strokeWidth={2.2} />
-          <span>Role defaults + user overrides</span>
+        <div className="permission-view-switch" role="tablist" aria-label="Permission scope">
+          <button
+            aria-pressed={selectedScope === ROLE_SCOPE}
+            className={`permission-view-switch-button${
+              selectedScope === ROLE_SCOPE ? ' is-active' : ''
+            }`}
+            onClick={() => setSelectedScope(ROLE_SCOPE)}
+            type="button"
+          >
+            <ShieldCheck size={16} />
+            <span>Role Templates</span>
+          </button>
+
+          <button
+            aria-pressed={selectedScope === USER_SCOPE}
+            className={`permission-view-switch-button${
+              selectedScope === USER_SCOPE ? ' is-active' : ''
+            }`}
+            onClick={() => setSelectedScope(USER_SCOPE)}
+            type="button"
+          >
+            <UserCog size={16} />
+            <span>User Overrides</span>
+          </button>
         </div>
       </header>
 
@@ -717,338 +916,226 @@ export default function PermissionManagement() {
         <div className="auth-success permission-success">{successMessage}</div>
       ) : null}
 
-      <div className="permission-summary-grid">
-        <article className="permission-summary-card">
-          <div className="permission-summary-icon">
-            {selectedScope === ROLE_SCOPE ? <ShieldCheck size={18} /> : <UserCog size={18} />}
-          </div>
-          <p className="permission-summary-label">Editing mode</p>
-          <strong>{selectedScope === ROLE_SCOPE ? 'Role template' : 'User override'}</strong>
-          <span>
-            {selectedScope === ROLE_SCOPE
-              ? 'Set the default access inherited by users in the role.'
-              : 'Adjust access for one user without changing the whole role.'}
-          </span>
-        </article>
-
-        <article className="permission-summary-card">
-          <div className="permission-summary-icon">
-            <Users size={18} />
-          </div>
-          <p className="permission-summary-label">Current target</p>
-          <strong>{targetLabel}</strong>
-          <span>{targetDescription}</span>
-        </article>
-
-        <article className="permission-summary-card">
-          <div className="permission-summary-icon">
-            <ShieldCheck size={18} />
-          </div>
-          <p className="permission-summary-label">Modules enabled</p>
-          <strong>{currentEnabledCount}</strong>
-          <span>
-            {selectedScope === ROLE_SCOPE
-              ? `${currentTargetPermissions.length} modules available in this template.`
-              : `${currentOverrideCount} modules currently differ from the assigned role.`}
-          </span>
-        </article>
-
-        <article className="permission-summary-card">
-          <div className="permission-summary-icon">
-            <Filter size={18} />
-          </div>
-          <p className="permission-summary-label">Filters</p>
-          <strong>{filteredModuleCount} visible</strong>
-          <span>{getFilterSummary(categoryFilter, moduleSearch)}</span>
-        </article>
-      </div>
-
-      <section className="permission-workspace">
-        <div className="permission-toolbar">
-          <div className="permission-scope-switch" role="tablist" aria-label="Permission scope">
-            <button
-              aria-pressed={selectedScope === ROLE_SCOPE}
-              className={`permission-scope-button${
-                selectedScope === ROLE_SCOPE ? ' is-active' : ''
-              }`}
-              onClick={() => setSelectedScope(ROLE_SCOPE)}
-              type="button"
-            >
-              <ShieldCheck size={16} />
-              <span>Role Templates</span>
-            </button>
-
-            <button
-              aria-pressed={selectedScope === USER_SCOPE}
-              className={`permission-scope-button${
-                selectedScope === USER_SCOPE ? ' is-active' : ''
-              }`}
-              onClick={() => setSelectedScope(USER_SCOPE)}
-              type="button"
-            >
-              <UserCog size={16} />
-              <span>User Overrides</span>
-            </button>
-          </div>
-
-          <label className="permission-filter-field" htmlFor="permission-role-select">
-            <span>Role</span>
-            <select
-              id="permission-role-select"
-              onChange={(event) => setSelectedRoleId(event.target.value)}
-              value={selectedRoleId}
-            >
-              {roles.map((role) => (
-                <option key={role.role_id} value={role.role_id}>
-                  {role.role_name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {selectedScope === USER_SCOPE ? (
-            <label className="permission-filter-field" htmlFor="permission-user-select">
-              <span>User</span>
-              <select
-                id="permission-user-select"
-                onChange={(event) => setSelectedUserId(event.target.value)}
-                value={selectedUserId}
-              >
-                {!filteredUsers.length ? (
-                  <option value="">No users in this role</option>
-                ) : null}
-                {filteredUsers.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {`${user.username} • ${user.status || 'No status'}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          <label
-            className="permission-filter-field permission-filter-field-search"
-            htmlFor="permission-search"
-          >
-            <span>Search modules</span>
-            <div className="permission-search-input">
-              <Search size={16} strokeWidth={2.2} />
-              <input
-                id="permission-search"
-                onChange={(event) => setModuleSearch(event.target.value)}
-                placeholder="Search by module name"
-                type="search"
-                value={moduleSearch}
-              />
-            </div>
-          </label>
-        </div>
-
-        <div className="permission-category-filter">
-          {categoryOptions.map((category) => (
-            <button
-              className={`permission-category-chip${
-                categoryFilter === category ? ' is-active' : ''
-              }`}
-              key={category}
-              onClick={() => setCategoryFilter(category)}
-              type="button"
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-
-        {selectedScope === USER_SCOPE && !filteredUsers.length ? (
-          <div className="permission-empty-state">
-            <h3>No users available for this role</h3>
-            <p>Select another role to configure a user-specific module override.</p>
-          </div>
-        ) : userPermissionLoading ? (
-          <div className="permission-empty-state">
-            <h3>Loading user access profile...</h3>
-            <p>Fetching the current role template and any saved module overrides.</p>
-          </div>
-        ) : (
-          <section className="permission-editor-shell">
-            <div className="permission-editor-header">
-              <div className="permission-editor-copy">
-                <div className="permission-role-scope">
-                  <span>{selectedScope === ROLE_SCOPE ? 'Role template' : 'User override'}</span>
-                  {selectedScope === USER_SCOPE && selectedUserSnapshot ? (
-                    <strong>{selectedUserSnapshot.role_name}</strong>
-                  ) : null}
+      {selectedScope === ROLE_SCOPE ? (
+        <section className="permission-role-card-grid">
+          {roleCardEntries.map((roleEntry) => (
+            <article className="permission-role-card" key={roleEntry.role_id}>
+              <div className="permission-role-card-header">
+                <div className="permission-role-card-title">
+                  <h3>{roleEntry.role_name}</h3>
+                  <p>{getRoleDescription(roleEntry.role_name)}</p>
+                  <span className="permission-role-card-caption">
+                    {roleEntry.activeUserCount} active users inherit this template.
+                  </span>
                 </div>
 
-                <h3>{targetLabel}</h3>
-                <p>{targetDescription}</p>
+                <span className="permission-role-count-pill">
+                  {roleEntry.enabledCount} enabled
+                </span>
               </div>
 
-              <div className="permission-editor-actions">
+              <div className="permission-role-card-controls">
                 <button
                   className="permission-secondary-btn"
-                  disabled={
-                    isSavingCurrentTarget ||
-                    (selectedScope === USER_SCOPE && currentOverrideCount === 0)
-                  }
-                  onClick={resetCurrentTarget}
+                  disabled={roleEntry.isSaving}
+                  onClick={() => disableRolePermissions(roleEntry)}
                   type="button"
                 >
-                  <RotateCcw size={16} />
-                  {selectedScope === ROLE_SCOPE ? 'Disable All' : 'Reset to Role'}
+                  Disable
                 </button>
 
                 <button
                   className="permission-primary-btn"
-                  disabled={
-                    isSavingCurrentTarget ||
-                    !selectedRole ||
-                    (selectedScope === USER_SCOPE && !selectedUserRecord)
-                  }
+                  disabled={roleEntry.isSaving}
+                  onClick={() => saveRolePermissions(roleEntry)}
+                  type="button"
+                >
+                  {roleEntry.isSaving ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+
+              <div className="permission-role-card-body">
+                {!roleEntry.visibleModuleCount ? (
+                  <div className="permission-empty-state permission-card-empty">
+                    <h3>No modules available</h3>
+                    <p>This role does not have a permission template loaded yet.</p>
+                  </div>
+                ) : (
+                  <PermissionModuleGroups
+                    categoryGroups={roleEntry.filteredCategories}
+                    expandedActions={expandedActions}
+                    onToggleActionsPanel={toggleActionsPanel}
+                    onToggleModuleAction={(moduleKey, actionKey, isEnabled) =>
+                      toggleRoleModuleAction(
+                        roleEntry.role_id,
+                        moduleKey,
+                        actionKey,
+                        isEnabled,
+                      )
+                    }
+                    onToggleModulePermission={(moduleKey, isEnabled) =>
+                      toggleRoleModulePermission(roleEntry.role_id, moduleKey, isEnabled)
+                    }
+                    scopeBadgeLabel={(permission) =>
+                      permission.is_enabled ? 'Enabled' : 'Disabled'
+                    }
+                    scopeKey={`role-${roleEntry.role_id}`}
+                  />
+                )}
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="permission-override-shell">
+          <div className="permission-override-toolbar">
+            <div className="permission-override-select-grid">
+              <label className="permission-override-field" htmlFor="permission-role-select">
+                <span>Role</span>
+                <select
+                  id="permission-role-select"
+                  onChange={(event) => setSelectedRoleId(event.target.value)}
+                  value={selectedRoleId}
+                >
+                  {roles.map((role) => (
+                    <option key={role.role_id} value={role.role_id}>
+                      {role.role_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="permission-override-field" htmlFor="permission-user-select">
+                <span>User</span>
+                <select
+                  id="permission-user-select"
+                  onChange={(event) => setSelectedUserId(event.target.value)}
+                  value={selectedUserId}
+                >
+                  {!filteredUsers.length ? <option value="">No users in this role</option> : null}
+                  {filteredUsers.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {`${user.username} - ${user.status || 'No status'}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="permission-override-select-grid">
+              <label
+                className="permission-override-field permission-filter-field-search"
+                htmlFor="permission-search"
+              >
+                <span>Search modules</span>
+                <div className="permission-search-input">
+                  <Search size={16} strokeWidth={2.2} />
+                  <input
+                    id="permission-search"
+                    onChange={(event) => setModuleSearch(event.target.value)}
+                    placeholder="Search by module name"
+                    type="search"
+                    value={moduleSearch}
+                  />
+                </div>
+              </label>
+
+              <label className="permission-override-field" htmlFor="permission-category-select">
+                <span>Category</span>
+                <select
+                  id="permission-category-select"
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  value={categoryFilter}
+                >
+                  {categoryOptions.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {!filteredUsers.length ? (
+            <div className="permission-empty-state">
+              <h3>No users available for this role</h3>
+              <p>Select another role to configure a user-specific module override.</p>
+            </div>
+          ) : userPermissionLoading ? (
+            <div className="permission-empty-state">
+              <h3>Loading user access profile...</h3>
+              <p>Fetching the current role template and any saved module overrides.</p>
+            </div>
+          ) : (
+            <article className="permission-role-card permission-override-card">
+              <div className="permission-role-card-header">
+                <div className="permission-role-card-title">
+                  <h3>{targetLabel}</h3>
+                  <p>{targetDescription}</p>
+
+                  <div className="permission-override-caption-row">
+                    <span className="permission-role-card-caption">
+                      Based on {selectedUserSnapshot?.role_name ?? 'role template'}
+                    </span>
+                    <span className="permission-role-card-caption">
+                      {currentOverrideCount} overrides
+                    </span>
+                    <span className="permission-role-card-caption">
+                      {getFilterSummary(categoryFilter, moduleSearch)}
+                    </span>
+                  </div>
+                </div>
+
+                <span className="permission-role-count-pill">{filteredModuleCount} visible</span>
+              </div>
+
+              <div className="permission-role-card-controls">
+                <button
+                  className="permission-secondary-btn"
+                  disabled={isSavingCurrentTarget || currentOverrideCount === 0}
+                  onClick={resetCurrentTarget}
+                  type="button"
+                >
+                  <RotateCcw size={16} />
+                  Reset to Role
+                </button>
+
+                <button
+                  className="permission-primary-btn"
+                  disabled={isSavingCurrentTarget || !selectedUserRecord}
                   onClick={saveCurrentPermissions}
                   type="button"
                 >
                   <Save size={16} />
-                  {isSavingCurrentTarget ? 'Saving...' : 'Save Changes'}
+                  {isSavingCurrentTarget ? 'Saving...' : 'Save Override'}
                 </button>
               </div>
-            </div>
 
-            <div className="permission-editor-body">
-              {!filteredModuleCount ? (
-                <div className="permission-empty-state permission-empty-state-inline">
-                  <h3>No modules match the current filters</h3>
-                  <p>Adjust the search or category filter to continue editing access.</p>
-                </div>
-              ) : (
-                filteredCategories.map((categoryGroup) => (
-                  <section className="permission-editor-section" key={categoryGroup.category}>
-                    <div className="permission-section-head">
-                      <div>
-                        <p className="permission-section-label">{categoryGroup.category}</p>
-                        <h4>{categoryGroup.permissions.length} modules</h4>
-                      </div>
-                    </div>
-
-                    <div className="permission-module-grid">
-                      {categoryGroup.permissions.map((permission) => {
-                        const availableActions = getModuleActions(
-                          permission.module_key,
-                          permission.actions,
-                        );
-                        const hasActionChecklist = availableActions.some(
-                          (actionKey) => actionKey !== 'view',
-                        );
-                        const panelKey = `${
-                          selectedScope === ROLE_SCOPE
-                            ? `role-${selectedRoleId}`
-                            : `user-${selectedUserId}`
-                        }:${permission.module_key}`;
-                        const isExpanded = Boolean(expandedActions[panelKey]);
-
-                        return (
-                          <article
-                            className={`permission-module-card${
-                              permission.is_enabled ? '' : ' is-disabled'
-                            }`}
-                            key={permission.module_key}
-                          >
-                            <div className="permission-module-topline">
-                              <span className="permission-module-badge">
-                                {selectedScope === ROLE_SCOPE
-                                  ? 'Role default'
-                                  : permission.is_override
-                                    ? 'Custom access'
-                                    : 'Inherited'}
-                              </span>
-                              <span className="permission-module-key">{permission.module_key}</span>
-                            </div>
-
-                            <div className="permission-module-head">
-                              <label
-                                className="permission-module-checkbox"
-                                htmlFor={`${selectedScope}-${permission.module_key}`}
-                              >
-                                <input
-                                  checked={permission.is_enabled}
-                                  id={`${selectedScope}-${permission.module_key}`}
-                                  onChange={(event) =>
-                                    toggleModulePermission(
-                                      permission.module_key,
-                                      event.target.checked,
-                                    )
-                                  }
-                                  type="checkbox"
-                                />
-                                <span className="permission-checkbox-custom" />
-                              </label>
-
-                              <div className="permission-module-copy">
-                                <strong>{permission.module_name}</strong>
-                                <p>{permission.description}</p>
-                              </div>
-
-                              {hasActionChecklist ? (
-                                <button
-                                  aria-expanded={isExpanded}
-                                  className="permission-actions-toggle"
-                                  onClick={() =>
-                                    toggleActionsPanel(
-                                      selectedScope === ROLE_SCOPE
-                                        ? `role-${selectedRoleId}`
-                                        : `user-${selectedUserId}`,
-                                      permission.module_key,
-                                    )
-                                  }
-                                  type="button"
-                                >
-                                  {isExpanded ? 'Hide Actions' : 'Show Actions'}
-                                  {isExpanded ? (
-                                    <ChevronUp size={14} strokeWidth={2.2} />
-                                  ) : (
-                                    <ChevronDown size={14} strokeWidth={2.2} />
-                                  )}
-                                </button>
-                              ) : null}
-                            </div>
-
-                            {hasActionChecklist && isExpanded ? (
-                              <div className="permission-action-checklist">
-                                {availableActions.map((actionKey) => (
-                                  <label
-                                    className="permission-action-pill"
-                                    htmlFor={`${selectedScope}-${permission.module_key}-${actionKey}`}
-                                    key={actionKey}
-                                  >
-                                    <input
-                                      checked={permission.actions.includes(actionKey)}
-                                      disabled={!permission.is_enabled}
-                                      id={`${selectedScope}-${permission.module_key}-${actionKey}`}
-                                      onChange={(event) =>
-                                        toggleModuleAction(
-                                          permission.module_key,
-                                          actionKey,
-                                          event.target.checked,
-                                        )
-                                      }
-                                      type="checkbox"
-                                    />
-                                    <span>{ACTION_LABELS[actionKey] ?? actionKey}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            ) : null}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))
-              )}
-            </div>
-          </section>
-        )}
-      </section>
+              <div className="permission-role-card-body">
+                {!filteredModuleCount ? (
+                  <div className="permission-empty-state permission-card-empty">
+                    <h3>No modules match the current filters</h3>
+                    <p>Adjust the search or category filter to continue editing access.</p>
+                  </div>
+                ) : (
+                  <PermissionModuleGroups
+                    categoryGroups={filteredCategories}
+                    expandedActions={expandedActions}
+                    onToggleActionsPanel={toggleActionsPanel}
+                    onToggleModuleAction={toggleUserModuleAction}
+                    onToggleModulePermission={toggleUserModulePermission}
+                    scopeBadgeLabel={(permission) =>
+                      permission.is_override ? 'Custom' : 'Inherited'
+                    }
+                    scopeKey={`user-${selectedUserId}`}
+                  />
+                )}
+              </div>
+            </article>
+          )}
+        </section>
+      )}
     </section>
   );
 }

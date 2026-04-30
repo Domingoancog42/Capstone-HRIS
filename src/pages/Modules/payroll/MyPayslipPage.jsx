@@ -78,6 +78,28 @@ function getLastDayOfMonth(year, month) {
   return new Date(Number(year), Number(month), 0).getDate();
 }
 
+function getEmptyPayslipData() {
+  return {
+    filters: {
+      division_name: '',
+    },
+    generated_at: null,
+    period: null,
+    preview: false,
+    row: null,
+  };
+}
+
+function findMatchingPayslipHistoryItem(historyItems, month, year) {
+  return (
+    historyItems.find(
+      (item) =>
+        String(item?.period?.month || '') === String(month) &&
+        String(item?.period?.year || '') === String(year),
+    ) || null
+  );
+}
+
 function buildEmployeeDisplayName(payslipRow, user) {
   if (payslipRow?.employee_name) {
     return payslipRow.employee_name;
@@ -367,22 +389,17 @@ export default function MyPayslipPage({ user }) {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState('');
-  const [payslipData, setPayslipData] = useState({
-    filters: {
-      division_name: '',
-    },
-    generated_at: null,
-    period: null,
-    preview: true,
-    row: null,
-  });
+  const [payslipData, setPayslipData] = useState(getEmptyPayslipData);
 
   useEffect(() => {
     let isMounted = true;
 
     const loadPayslip = async () => {
+      const emptyPayslipData = getEmptyPayslipData();
+
       if (!user?.id) {
         if (isMounted) {
+          setPayslipData(emptyPayslipData);
           setPageError('Unable to identify your account. Please log in again.');
           setIsLoading(false);
         }
@@ -393,26 +410,49 @@ export default function MyPayslipPage({ user }) {
       setPageError('');
 
       try {
-        const response = await api.get('/payroll.php', {
+        const historyResponse = await api.get('/payroll.php', {
           params: {
-            month: selectedMonth,
+            history: true,
             self: true,
-            year: selectedYear,
           },
         });
-        const rows = Array.isArray(response.data?.rows) ? response.data.rows : [];
+        const historyItems = Array.isArray(historyResponse.data?.history)
+          ? historyResponse.data.history
+          : [];
+        const matchedHistoryItem = findMatchingPayslipHistoryItem(
+          historyItems,
+          selectedMonth,
+          selectedYear,
+        );
+
+        if (!matchedHistoryItem) {
+          if (!isMounted) {
+            return;
+          }
+
+          setPayslipData(emptyPayslipData);
+          return;
+        }
+
+        const detailResponse = await api.get('/payroll.php', {
+          params: {
+            history: true,
+            payroll_id: matchedHistoryItem.payroll_id,
+            self: true,
+          },
+        });
+        const rows = Array.isArray(detailResponse.data?.rows) ? detailResponse.data.rows : [];
 
         if (!isMounted) {
           return;
         }
 
         setPayslipData({
-          filters: response.data?.filters ?? {
-            division_name: '',
-          },
-          generated_at: response.data?.generated_at ?? null,
-          period: response.data?.period ?? null,
-          preview: response.data?.preview !== false,
+          filters: detailResponse.data?.filters ?? emptyPayslipData.filters,
+          generated_at:
+            detailResponse.data?.generated_at ?? matchedHistoryItem.generated_at ?? null,
+          period: detailResponse.data?.period ?? matchedHistoryItem.period ?? null,
+          preview: false,
           row: rows[0] ?? null,
         });
       } catch (error) {
@@ -420,15 +460,7 @@ export default function MyPayslipPage({ user }) {
           return;
         }
 
-        setPayslipData({
-          filters: {
-            division_name: '',
-          },
-          generated_at: null,
-          period: null,
-          preview: true,
-          row: null,
-        });
+        setPayslipData(emptyPayslipData);
         setPageError(
           getRequestErrorMessage(error, 'Unable to load your payslip right now.'),
         );
@@ -447,8 +479,10 @@ export default function MyPayslipPage({ user }) {
   }, [refreshNonce, selectedMonth, selectedYear, user?.id]);
 
   const payslipRow = payslipData.row;
+  const displayedMonth = payslipData.period?.month || selectedMonth;
+  const displayedYear = payslipData.period?.year || selectedYear;
   const periodLabel =
-    payslipData.period?.label || buildFallbackPeriodLabel(selectedMonth, selectedYear);
+    payslipData.period?.label || buildFallbackPeriodLabel(displayedMonth, displayedYear);
 
   const handlePdfExport = () => {
     if (!payslipRow) {
@@ -468,8 +502,8 @@ export default function MyPayslipPage({ user }) {
       buildPayslipDocumentHtml({
         payslipRow,
         periodLabel,
-        selectedMonth,
-        selectedYear,
+        selectedMonth: displayedMonth,
+        selectedYear: displayedYear,
         user,
       }),
     );
@@ -492,8 +526,8 @@ export default function MyPayslipPage({ user }) {
       content: `\ufeff${buildPayslipDocumentHtml({
         payslipRow,
         periodLabel,
-        selectedMonth,
-        selectedYear,
+        selectedMonth: displayedMonth,
+        selectedYear: displayedYear,
         user,
       })}`,
       fileName: buildFileName(`${employeeName} ${periodLabel} payslip`, 'xls'),
@@ -501,8 +535,8 @@ export default function MyPayslipPage({ user }) {
     });
   };
 
-  const monthName = getMonthName(selectedMonth);
-  const lastDay = getLastDayOfMonth(selectedYear, selectedMonth);
+  const monthName = getMonthName(displayedMonth);
+  const lastDay = getLastDayOfMonth(displayedYear, displayedMonth);
 
   return (
     <section className="payroll-page payslip-page">
@@ -512,8 +546,8 @@ export default function MyPayslipPage({ user }) {
           <h2>My Payslip</h2>
         </div>
         <p className="dashboard-section-copy">
-          Review your compensation, deductions, and net pay for the selected payroll
-          period.
+          Review your compensation, deductions, and net pay for the latest approved
+          payroll saved in the selected month.
         </p>
       </div>
 
@@ -523,7 +557,8 @@ export default function MyPayslipPage({ user }) {
         <div className="payroll-control-copy">
           <h3>View a payroll period</h3>
           <p className="payroll-control-note">
-            Change the month or year to reload your payslip for a different payroll period.
+            Change the month or year to load the most recent approved payslip saved for
+            that period.
           </p>
         </div>
 
@@ -608,10 +643,10 @@ export default function MyPayslipPage({ user }) {
       ) : !payslipRow ? (
         <section className="payroll-table-card">
           <div className="payslip-empty-state">
-            <strong>No payslip available</strong>
+            <strong>No approved payslip available</strong>
             <p>
-              No payroll data is available for {periodLabel} yet for the employee record
-              linked to this account.
+              No finalized payroll has been approved for {periodLabel} yet for the employee
+              record linked to this account.
             </p>
           </div>
         </section>
@@ -633,7 +668,7 @@ export default function MyPayslipPage({ user }) {
               </div>
               <div className="payslip-form-title">PAYSLIP</div>
               <div className="payslip-form-period">
-                For the period {monthName} 1-{lastDay}, {selectedYear}
+                For the period {monthName} 1-{lastDay}, {displayedYear}
               </div>
             </div>
 

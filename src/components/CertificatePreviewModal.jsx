@@ -12,6 +12,7 @@ export default function CertificatePreviewModal({
   employee,
   isOpen,
   onClose,
+  previewImageUrl = '',
   reward,
   title = 'Certificate Preview',
 }) {
@@ -25,12 +26,16 @@ export default function CertificatePreviewModal({
     [companyName, employee, reward],
   );
   const previewUrl = useMemo(() => {
+    if (previewImageUrl) {
+      return previewImageUrl;
+    }
+
     if (!design) {
       return '';
     }
 
     return createSvgDataUrl(renderDesignToSvg(design, variables));
-  }, [design, variables]);
+  }, [design, previewImageUrl, variables]);
 
   if (!isOpen) {
     return null;
@@ -70,28 +75,6 @@ export default function CertificatePreviewModal({
               </div>
             )}
           </div>
-
-          <aside className="rewards-preview-sidebar">
-            <div className="rewards-preview-card">
-              <p className="dashboard-card-label">Dynamic Variables</p>
-              <div className="rewards-variable-list">
-                {Object.entries(variables).map(([key, value]) => (
-                  <article className="rewards-variable-card" key={key}>
-                    <span>{`{{${key}}}`}</span>
-                    <strong>{value || 'Pending value'}</strong>
-                  </article>
-                ))}
-              </div>
-            </div>
-
-            <div className="rewards-preview-card">
-              <p className="dashboard-card-label">Export Ready</p>
-              <p>
-                This preview reflects how placeholders resolve for the selected employee
-                and reward details.
-              </p>
-            </div>
-          </aside>
         </div>
       </div>
     </div>

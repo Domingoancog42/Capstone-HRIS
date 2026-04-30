@@ -834,7 +834,7 @@ export default function Loan({ user }) {
                   </option>
                   {activeEmployees.map((employee) => (
                     <option key={employee.id} value={employee.id}>
-                      {employee.full_name} ({employee.employee_id})
+                      {employee.full_name}
                     </option>
                   ))}
                 </select>

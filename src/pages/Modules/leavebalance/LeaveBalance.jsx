@@ -3,17 +3,47 @@ import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Eye, Pencil, Plus, 
 import Swal from 'sweetalert2';
 import { api } from '../../../services/api';
 
-const LEAVE_TYPES = ['Vacation Leave', 'Sick Leave', 'Special Leave'];
-const COMBINED_LEAVE_TYPE_LABEL = 'Vacation, Sick, Special';
+const LEAVE_TYPE_CONFIG = [
+  { columnLabel: 'Vacation', defaultTotalCredits: 0, leaveType: 'Vacation Leave' },
+  { columnLabel: 'Forced', defaultTotalCredits: 5, leaveType: 'Mandatory/Forced Leave' },
+  { columnLabel: 'Sick', defaultTotalCredits: 0, leaveType: 'Sick Leave' },
+  { columnLabel: 'Maternity', defaultTotalCredits: 105, leaveType: 'Maternity Leave' },
+  { columnLabel: 'Paternity', defaultTotalCredits: 7, leaveType: 'Paternity Leave' },
+  { columnLabel: 'Special', defaultTotalCredits: 0, leaveType: 'Special Leave' },
+  { columnLabel: 'Solo Parent', defaultTotalCredits: 7, leaveType: 'Solo Parent Leave' },
+  { columnLabel: 'VAWC', defaultTotalCredits: 10, leaveType: '10-Day VAWC Leave' },
+  { columnLabel: 'Others', defaultTotalCredits: 0, leaveType: 'Others' },
+];
+
+const LEAVE_TYPES = LEAVE_TYPE_CONFIG.map(({ leaveType }) => leaveType);
+const LEAVE_TYPE_TABLE_COLUMNS = LEAVE_TYPE_CONFIG.map(({ columnLabel, leaveType }) => ({
+  columnLabel,
+  leaveType,
+}));
+const LEAVE_TYPE_DEFAULTS = LEAVE_TYPE_CONFIG.reduce((defaults, { defaultTotalCredits, leaveType }) => {
+  defaults[leaveType] = defaultTotalCredits;
+  return defaults;
+}, {});
+
+function createDefaultBalanceFormEntry(leaveType) {
+  return {
+    total_credits: String(LEAVE_TYPE_DEFAULTS[leaveType] ?? 0),
+    used_credits: '0',
+  };
+}
+
+function buildLeaveTypesLabel(balanceMap = {}) {
+  const configuredLeaveTypes = LEAVE_TYPES.filter((leaveType) => balanceMap[leaveType]);
+  return configuredLeaveTypes.length > 0
+    ? configuredLeaveTypes.join(', ')
+    : 'No leave types set';
+}
 
 function buildDefaultForm() {
   return {
     employee_id: '',
     balances: LEAVE_TYPES.reduce((accumulator, leaveType) => {
-      accumulator[leaveType] = {
-        total_credits: '0',
-        used_credits: '0',
-      };
+      accumulator[leaveType] = createDefaultBalanceFormEntry(leaveType);
       return accumulator;
     }, {}),
   };
@@ -73,7 +103,7 @@ function buildGroupedBalances(balances = []) {
   return Array.from(groupedBalances.values())
     .map((employeeGroup) => ({
       ...employeeGroup,
-      leaveTypesLabel: COMBINED_LEAVE_TYPE_LABEL,
+      leaveTypesLabel: buildLeaveTypesLabel(employeeGroup.balanceMap),
     }))
     .sort((leftGroup, rightGroup) =>
       String(leftGroup.employee_name).localeCompare(String(rightGroup.employee_name)),
@@ -118,7 +148,7 @@ function BalanceDetailsModal({ balanceGroup, onClose }) {
 
           <article className="loan-detail-card">
             <span>Leave Types</span>
-            <strong>{COMBINED_LEAVE_TYPE_LABEL}</strong>
+            <strong>{balanceGroup.leaveTypesLabel}</strong>
           </article>
         </div>
 
@@ -314,7 +344,9 @@ export default function LeaveBalance({ user }) {
       balances: LEAVE_TYPES.reduce((accumulator, leaveType) => {
         const matchingBalance = balanceGroup.balanceMap[leaveType];
         accumulator[leaveType] = {
-          total_credits: String(matchingBalance?.total_credits ?? 0),
+          total_credits: String(
+            matchingBalance?.total_credits ?? LEAVE_TYPE_DEFAULTS[leaveType] ?? 0,
+          ),
           used_credits: String(matchingBalance?.used_credits ?? 0),
         };
         return accumulator;
@@ -637,9 +669,9 @@ export default function LeaveBalance({ user }) {
                 <th>Employee Code</th>
                 <th>Division</th>
                 <th>Leave Type</th>
-                <th>Vacation</th>
-                <th>Sick</th>
-                <th>Special</th>
+                {LEAVE_TYPE_TABLE_COLUMNS.map(({ columnLabel, leaveType }) => (
+                  <th key={leaveType}>{columnLabel}</th>
+                ))}
                 <th>Action</th>
               </tr>
             </thead>
@@ -647,13 +679,19 @@ export default function LeaveBalance({ user }) {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td className="payroll-empty-state" colSpan={9}>
+                  <td
+                    className="payroll-empty-state"
+                    colSpan={LEAVE_TYPE_TABLE_COLUMNS.length + 6}
+                  >
                     Loading leave balance records...
                   </td>
                 </tr>
               ) : filteredBalances.length === 0 ? (
                 <tr>
-                  <td className="payroll-empty-state" colSpan={9}>
+                  <td
+                    className="payroll-empty-state"
+                    colSpan={LEAVE_TYPE_TABLE_COLUMNS.length + 6}
+                  >
                     {searchTerm || leaveTypeFilter !== 'All'
                       ? `No ${showArchived ? 'archived leave balance records' : 'leave balance records'} matched the current filters.`
                       : showArchived
@@ -664,15 +702,6 @@ export default function LeaveBalance({ user }) {
               ) : (
                 paginatedBalances.map((balanceGroup, index) => {
                   const actualIndex = (currentPage - 1) * rowsPerPage + index;
-                  const vacationBalance =
-                    balanceGroup.balanceMap['Vacation Leave'] ||
-                    createEmptyBalance(balanceGroup, 'Vacation Leave');
-                  const sickBalance =
-                    balanceGroup.balanceMap['Sick Leave'] ||
-                    createEmptyBalance(balanceGroup, 'Sick Leave');
-                  const specialBalance =
-                    balanceGroup.balanceMap['Special Leave'] ||
-                    createEmptyBalance(balanceGroup, 'Special Leave');
 
                   return (
                     <tr key={balanceGroup.employee_id}>
@@ -686,21 +715,19 @@ export default function LeaveBalance({ user }) {
                       <td>{balanceGroup.employee_code || '—'}</td>
                       <td>{balanceGroup.division || '—'}</td>
                       <td>{balanceGroup.leaveTypesLabel}</td>
-                      <td>
-                        <span className={getRemainingColor(vacationBalance)}>
-                          {formatCredits(getRemainingCredits(vacationBalance))}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={getRemainingColor(sickBalance)}>
-                          {formatCredits(getRemainingCredits(sickBalance))}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={getRemainingColor(specialBalance)}>
-                          {formatCredits(getRemainingCredits(specialBalance))}
-                        </span>
-                      </td>
+                      {LEAVE_TYPE_TABLE_COLUMNS.map(({ leaveType }) => {
+                        const balance =
+                          balanceGroup.balanceMap[leaveType] ||
+                          createEmptyBalance(balanceGroup, leaveType);
+
+                        return (
+                          <td key={`${balanceGroup.employee_id}-${leaveType}`}>
+                            <span className={getRemainingColor(balance)}>
+                              {formatCredits(getRemainingCredits(balance))}
+                            </span>
+                          </td>
+                        );
+                      })}
                       <td>
                         <div className="user-management-actions">
                           {showArchived ? (
@@ -848,7 +875,7 @@ export default function LeaveBalance({ user }) {
                   </option>
                   {employees.map((employee) => (
                     <option key={employee.id} value={employee.id}>
-                      {employee.full_name} ({employee.employee_code})
+                      {employee.full_name}
                     </option>
                   ))}
                 </select>

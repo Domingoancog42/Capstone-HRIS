@@ -1,31 +1,17 @@
 import React from 'react';
-import { Award, FileBadge2, Gift, Sparkles } from 'lucide-react';
-
-const REWARD_TYPES = [
-  {
-    description: 'Attach a dynamic recognition certificate to the reward.',
-    icon: FileBadge2,
-    value: 'Certificate',
-  },
-  {
-    description: 'Record a cash or non-cash bonus award.',
-    icon: Gift,
-    value: 'Bonus',
-  },
-  {
-    description: 'Publish a badge-based recognition highlight.',
-    icon: Sparkles,
-    value: 'Badge',
-  },
-];
+import { ImagePlus, X } from 'lucide-react';
 
 export default function RewardForm({
+  divisions = [],
   employees = [],
   formData,
+  hasUploadedCertificate = false,
   isSaving = false,
   onChange,
-  onGenerateCertificate,
+  onClearCertificate,
+  onCertificateSelect,
   onSubmit,
+  rewardTypes = [],
 }) {
   return (
     <section className="rewards-form-shell">
@@ -39,43 +25,24 @@ export default function RewardForm({
       <div className="rewards-form-layout">
         <form className="rewards-form-card" onSubmit={onSubmit}>
           <div className="rewards-form-grid">
-            <label className="rewards-form-field" htmlFor="reward-title">
-              <span>Reward Title</span>
-              <input
-                id="reward-title"
-                name="reward_title"
+            <label className="rewards-form-field" htmlFor="reward-division">
+              <span>Select Division</span>
+              <select
+                id="reward-division"
+                name="division"
                 onChange={onChange}
-                placeholder="Employee of the Month"
                 required
-                type="text"
-                value={formData.reward_title}
-              />
-            </label>
-
-            <label className="rewards-form-field" htmlFor="reward-category">
-              <span>Category</span>
-              <input
-                id="reward-category"
-                name="category"
-                onChange={onChange}
-                placeholder="Leadership, Service, Innovation"
-                required
-                type="text"
-                value={formData.category}
-              />
-            </label>
-
-            <label className="rewards-form-field rewards-form-field-wide" htmlFor="reward-description">
-              <span>Description</span>
-              <textarea
-                id="reward-description"
-                name="description"
-                onChange={onChange}
-                placeholder="Describe the contribution or accomplishment being recognized."
-                required
-                rows={5}
-                value={formData.description}
-              />
+                value={formData.division}
+              >
+                <option value="">
+                  {divisions.length === 0 ? 'No divisions available' : 'Select division'}
+                </option>
+                {divisions.map((division) => (
+                  <option key={division} value={division}>
+                    {division}
+                  </option>
+                ))}
+              </select>
             </label>
 
             <label className="rewards-form-field" htmlFor="reward-employee">
@@ -87,64 +54,104 @@ export default function RewardForm({
                 required
                 value={formData.employee_id}
               >
-                <option value="">Select employee</option>
+                <option value="">
+                  {!formData.division
+                    ? 'Select division first'
+                    : employees.length === 0
+                    ? 'No employees available for this division'
+                    : 'Select employee'}
+                </option>
                 {employees.map((employee) => (
                   <option key={employee.id} value={employee.id}>
-                    {employee.full_name} ({employee.designation})
+                    {employee.full_name}
                   </option>
                 ))}
               </select>
             </label>
 
-            <label className="rewards-form-field" htmlFor="reward-award-date">
-              <span>Award Date</span>
-              <input
-                id="reward-award-date"
-                name="award_date"
+            <label className="rewards-form-field" htmlFor="reward-type">
+              <span>Reward Type</span>
+              <select
+                id="reward-type"
+                name="reward_type_id"
                 onChange={onChange}
                 required
-                type="date"
-                value={formData.award_date}
+                value={formData.reward_type_id}
+              >
+                <option value="">
+                  {rewardTypes.length === 0 ? 'No reward types available' : 'Select reward type'}
+                </option>
+                {rewardTypes.map((rewardType) => (
+                  <option key={rewardType.id} value={rewardType.id}>
+                    {rewardType.reward_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="rewards-form-field rewards-form-field-wide" htmlFor="reward-notes">
+              <span>Notes</span>
+              <textarea
+                id="reward-notes"
+                name="notes"
+                onChange={onChange}
+                placeholder="Add notes about the employee recognition or reward request."
+                required
+                rows={5}
+                value={formData.notes}
               />
             </label>
-          </div>
 
-          <div className="rewards-type-grid">
-            {REWARD_TYPES.map(({ description, icon: Icon, value }) => (
-              <label
-                className={`rewards-type-card${
-                  formData.reward_type === value ? ' is-active' : ''
-                }`}
-                key={value}
-              >
-                <input
-                  checked={formData.reward_type === value}
-                  name="reward_type"
-                  onChange={onChange}
-                  type="radio"
-                  value={value}
-                />
-                <span className="rewards-type-icon">
-                  <Icon size={18} strokeWidth={2.2} />
-                </span>
-                <strong>{value}</strong>
-                <p>{description}</p>
-              </label>
-            ))}
+            <div className="rewards-form-field rewards-form-field-wide">
+              <span>Upload Certificate</span>
+              <input
+                accept="image/*"
+                className="rewards-hidden-input"
+                id="reward-certificate"
+                onChange={onCertificateSelect}
+                type="file"
+              />
+
+              <div className="reward-upload-actions">
+                <label
+                  className="rewards-secondary-action reward-upload-trigger"
+                  htmlFor="reward-certificate"
+                >
+                  <ImagePlus size={16} strokeWidth={2.2} />
+                  <span>
+                    {hasUploadedCertificate ? 'Change Certificate' : 'Upload Certificate'}
+                  </span>
+                </label>
+
+                {hasUploadedCertificate ? (
+                  <button
+                    className="rewards-icon-action"
+                    onClick={onClearCertificate}
+                    type="button"
+                  >
+                    <X size={16} strokeWidth={2.2} />
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="reward-upload-preview">
+                {hasUploadedCertificate ? (
+                  <img
+                    alt="Uploaded certificate preview"
+                    src={formData.certificate_preview_url}
+                  />
+                ) : (
+                  <div className="reward-upload-placeholder">
+                    Upload a certificate image to show in the recognition feed.
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="rewards-form-actions">
-            <button
-              className="rewards-secondary-action"
-              onClick={onGenerateCertificate}
-              type="button"
-            >
-              <Award size={16} strokeWidth={2.2} />
-              <span>Generate Certificate</span>
-            </button>
-
             <button className="rewards-primary-action" disabled={isSaving} type="submit">
-              {isSaving ? 'Publishing...' : 'Publish Reward'}
+              {isSaving ? 'Submitting...' : 'Submit Reward'}
             </button>
           </div>
         </form>

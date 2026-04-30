@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import {
   Award,
   BookOpen,
+  BriefcaseBusiness,
   Calendar,
   ClipboardList,
   Clock3,
@@ -30,6 +31,7 @@ import useRolePermissions from '../../hooks/useRolePermissions';
 import {
   getActiveSidebarLabel,
   getBreadcrumbItems,
+  getSidebarPresentationOverride,
 } from '../../utils/sidebarNavigation';
 import {
   canAccessModule,
@@ -48,6 +50,8 @@ import PayrollHistoryPage from '../Modules/payroll/PayrollHistoryPage';
 import PayrollPage from '../Modules/payroll/PayrollPage';
 import CertificateDesigner from '../Modules/rewards/CertificateDesigner';
 import CreateReward from '../Modules/rewards/CreateReward';
+import RewardCredits from '../Modules/rewards/RewardCredits';
+import RewardTypeCatalog from '../Modules/rewards/RewardTypeCatalog';
 import CompTimeOffPage from '../Modules/request/CompTimeOffPage';
 import PassSlipsPage from '../Modules/request/PassSlipsPage';
 import RecognitionFeed from '../Modules/rewards/RecognitionFeed';
@@ -79,6 +83,7 @@ const adminSidebarItems = [
     children: [
       { icon: UserRound, label: 'User', path: '/dashboard/usermanagement' },
       { icon: ShieldCheck, label: 'Permission', path: '/dashboard/permissions' },
+      { icon: BriefcaseBusiness, label: 'Roles', path: '/dashboard/settings/roles' },
     ],
   },
   {
@@ -88,6 +93,16 @@ const adminSidebarItems = [
     children: [
       { icon: Users, label: 'All Division', path: '/dashboard/employeemanagement/divisions' },
       { icon: UserRound, label: 'Employees', path: '/dashboard/employeemanagement' },
+      {
+        icon: BriefcaseBusiness,
+        label: 'Designation',
+        path: '/dashboard/settings/designation',
+      },
+      {
+        icon: BookOpen,
+        label: 'Leave Types',
+        path: '/dashboard/settings/leave-types',
+      },
     ],
   },
   { icon: Calendar, label: 'Calendar', path: '/dashboard/calendar', group: 'Main' },
@@ -131,7 +146,7 @@ const adminSidebarItems = [
     label: 'Payroll',
     group: 'Masterfiles',
     children: [
-      { icon: CreditCard, label: 'Generate Payroll', path: '/dashboard/payroll' },
+      { icon: CreditCard, label: 'Create Payroll', path: '/dashboard/payroll' },
       { icon: FileText, label: 'Payroll History', path: '/dashboard/payroll-history' },
       { icon: FileText, label: 'Generate Payslips', path: '/dashboard/generate-payslips' },
       { icon: HandCoins, label: 'Loan Management', path: '/dashboard/loan' },
@@ -155,6 +170,16 @@ const adminSidebarItems = [
     group: 'Masterfiles',
     children: [
       { icon: Award, label: 'Create Reward', path: '/dashboard/rewards-recognition/create' },
+      {
+        icon: Award,
+        label: 'Reward Type',
+        path: '/dashboard/rewards-recognition/reward-types',
+      },
+      {
+        icon: HandCoins,
+        label: 'Reward Credits',
+        path: '/dashboard/rewards-recognition/credits',
+      },
       {
         icon: FileText,
         label: 'Certificate Designer',
@@ -182,7 +207,7 @@ const adminFeaturePages = {
   'File Travel Order': TravelOrderRequestPage,
   'Leave Balance': LeaveBalance,
   'Leave Requests': RequestPage,
-  'Generate Payroll': PayrollPage,
+  'Create Payroll': PayrollPage,
   'Payroll History': PayrollHistoryPage,
   'Generate Payslips': GeneratePayslipsPage,
   'My Profile': AdminProfile,
@@ -223,6 +248,18 @@ const rewardsModuleViews = [
     path: `${REWARDS_BASE_PATH}/designer`,
   },
   {
+    component: RewardTypeCatalog,
+    key: 'reward-types',
+    label: 'Reward Type',
+    path: `${REWARDS_BASE_PATH}/reward-types`,
+  },
+  {
+    component: RewardCredits,
+    key: 'credits',
+    label: 'Reward Credits',
+    path: `${REWARDS_BASE_PATH}/credits`,
+  },
+  {
     component: RecognitionFeed,
     key: 'feed',
     label: 'Recognition Feed',
@@ -257,6 +294,10 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
   const { closeMobileSidebar, handleMenuToggle, isCollapsed, isMobileOpen } =
     useDashboardSidebar();
   const activeSection = getActiveSidebarLabel(sidebarItems, location.pathname);
+  const sidebarPresentationOverride = getSidebarPresentationOverride(
+    location.pathname,
+    location.search,
+  );
   const {
     handleSidebarSelect,
     isNavigationLoading,
@@ -265,7 +306,8 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
     navigate,
     pathname: location.pathname,
   });
-  const sidebarActiveItem = pendingItem?.label ?? activeSection;
+  const sidebarActiveItem =
+    pendingItem?.label ?? sidebarPresentationOverride?.label ?? activeSection;
   const activeDashboardDetail = getAdminDashboardDetailByPath(location.pathname);
   const isUserManagementRoute = location.pathname.startsWith('/dashboard/usermanagement');
   const isEmployeeManagementRoute = location.pathname.startsWith('/dashboard/employeemanagement');
@@ -281,10 +323,13 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
   const isBackupSettingsRoute = location.pathname.startsWith('/dashboard/settings/backup-data');
   const isAuditLogsSettingsRoute = location.pathname.startsWith('/dashboard/settings/audit-logs');
   const isRewardsRoute = location.pathname.startsWith(REWARDS_BASE_PATH);
+  const isSettingsRoute = location.pathname.startsWith('/dashboard/settings');
   const activeRewardsView = getActiveRewardsView(location.pathname);
   const isDashboardRoute = location.pathname === '/dashboard' || location.pathname === '/dashboard/';
   const ActiveFeaturePage = isRewardsRoute
     ? activeRewardsView.component
+    : isSettingsRoute
+    ? AdminSettingsPage
     : adminFeaturePages[activeSection] ?? null;
   const currentModuleKey = activeDashboardDetail
     ? 'Dashboard'
@@ -292,7 +337,7 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
   const hasCurrentModuleAccess = canAccessModule(permissionMap, currentModuleKey);
   const currentModuleLabel = getModuleDisplayName(currentModuleKey ?? 'this module');
   const sectionContent = adminSectionContent[activeSection] ?? null;
-  const pageTitle = activeDashboardDetail
+  const resolvedPageTitle = activeDashboardDetail
     ? activeDashboardDetail.pageTitle
     : isRewardsRoute
     ? activeRewardsView.label
@@ -327,15 +372,31 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
       : activeSection === 'Permission'
         ? 'Permission Management'
         : activeSection;
+  const pageTitle = sidebarPresentationOverride?.label ?? resolvedPageTitle;
   const baseBreadcrumbs = getBreadcrumbItems(sidebarItems, location.pathname, {
     homeLabel: 'Dashboard',
     homePath: '/dashboard',
   });
-  const breadcrumbs = activeDashboardDetail
-    ? [...baseBreadcrumbs, { label: activeDashboardDetail.label, path: activeDashboardDetail.path }]
-    : location.pathname.startsWith('/dashboard/settings/') && pageTitle !== 'Settings'
-      ? [...baseBreadcrumbs, { label: pageTitle, path: location.pathname }]
+  const presentationBreadcrumbs =
+    sidebarPresentationOverride && baseBreadcrumbs.length > 0
+      ? [
+          ...baseBreadcrumbs.slice(0, -1),
+          {
+            label: sidebarPresentationOverride.label,
+            path: sidebarPresentationOverride.path,
+          },
+        ]
       : baseBreadcrumbs;
+  const breadcrumbs = activeDashboardDetail
+    ? [
+        ...presentationBreadcrumbs,
+        { label: activeDashboardDetail.label, path: activeDashboardDetail.path },
+      ]
+    : location.pathname.startsWith('/dashboard/settings/') &&
+      pageTitle !== 'Settings' &&
+      presentationBreadcrumbs[presentationBreadcrumbs.length - 1]?.label !== pageTitle
+      ? [...presentationBreadcrumbs, { label: pageTitle, path: location.pathname }]
+      : presentationBreadcrumbs;
   const handleRewardsNavigate = (viewKey) => {
     const nextView = rewardsModuleViews.find((view) => view.key === viewKey);
 

@@ -27,7 +27,7 @@ import IPCR from './IPCR';
 import LeaveRequestPage from './LeaveRequestPage';
 import ServiceRecordPage from '../service-record/ServiceRecordPage';
 import MyLeaveBalance from '../Modules/leavebalance/MyLeaveBalance';
-import MyPayslipPage from '../Modules/payroll/MyPayslipPage';
+import EmployeePayslipModalPage from '../Modules/payroll/EmployeePayslipModalPage';
 import PassSlipRequestPage from './PassSlipRequestPage';
 import TravelOrderRequestPage from './TravelOrderRequestPage';
 import DTRPage from '../Modules/dtr/DTRPage';
@@ -76,7 +76,7 @@ const employeeFeaturePages = {
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   IPCR,
-  'My Payslip': MyPayslipPage,
+  'My Payslip': EmployeePayslipModalPage,
   'My Profile': EmployeeProfile,
   'Service Record': ServiceRecordPage,
   'User Management': UserManagement,

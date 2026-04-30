@@ -18,7 +18,15 @@ require __DIR__ . '/connection-pdo.php';
 require_once __DIR__ . '/session-guard.php';
 
 const EMPLOYEE_STATUS_NAMES = ['Pending', 'Active', 'Inactive'];
-const EMPLOYMENT_STATUS_NAMES = ['Regular', 'Contractual', 'Job Order'];
+const EMPLOYMENT_STATUS_NAMES = ['Regular', 'JO', 'Contractual'];
+const EMPLOYMENT_STATUS_ALIASES = [
+    'contract of service' => 'JO',
+    'contractual' => 'Contractual',
+    'jo' => 'JO',
+    'job order' => 'JO',
+    'permanent' => 'Regular',
+    'regular' => 'Regular',
+];
 const SALARY_RATE_NAMES = ['Monthly', 'Semi-Monthly'];
 const EMPLOYEE_PHONE_DIGIT_LENGTH = 11;
 const MIN_EMPLOYEE_AGE = 18;
@@ -246,6 +254,15 @@ function validateOptionalEnumValue(?string $value, array $allowedValues, string 
     return $value;
 }
 
+function normalizeEmploymentStatusValue(?string $value): ?string
+{
+    if ($value === null || $value === '') {
+        return null;
+    }
+
+    return EMPLOYMENT_STATUS_ALIASES[strtolower($value)] ?? $value;
+}
+
 function divisionExists(PDO $conn, int $divisionId): bool
 {
     $statement = $conn->prepare('SELECT `id` FROM `divisions` WHERE `id` = :id LIMIT 1');
@@ -374,7 +391,7 @@ function validateEmployeePayload(PDO $conn, array $payload, bool $requireEmploye
         normalizeOptionalDigits($payload, 'phone', EMPLOYEE_PHONE_DIGIT_LENGTH)
     );
     $employmentStatus = validateOptionalEnumValue(
-        normalizeOptionalString($payload, 'employment_status'),
+        normalizeEmploymentStatusValue(normalizeOptionalString($payload, 'employment_status')),
         EMPLOYMENT_STATUS_NAMES,
         'employment status'
     );

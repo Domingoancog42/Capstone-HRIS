@@ -52,10 +52,6 @@ export default function DarkModeToggle({ className = '' }) {
       onClick={handleToggle}
       type="button"
     >
-      <span className="theme-mode-toggle__label">
-        {isDarkMode ? 'NIGHTMODE' : 'DAYMODE'}
-      </span>
-
       <span className="theme-mode-toggle__thumb" aria-hidden="true">
         <span className="theme-mode-toggle__icon theme-mode-toggle__icon--moon">
           <span className="theme-mode-toggle__moon" />

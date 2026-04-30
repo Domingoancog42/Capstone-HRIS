@@ -359,12 +359,7 @@ function validateItemPayload(array $payload): array
             'Division / accountable person',
             255
         ),
-        'actual_accomplishment' => normalizeRequiredString(
-            $payload,
-            'actual_accomplishment',
-            'Actual accomplishment',
-            5000
-        ),
+        'actual_accomplishment' => normalizeOptionalString($payload, 'actual_accomplishment', 5000) ?? '',
         'allotted_budget' => normalizeOptionalBudget(
             $payload,
             'allotted_budget',
@@ -521,12 +516,13 @@ function getRecordPermissions(array $recordRow, array $sessionUser): array
     $isOwner = (int) $recordRow['owner_user_id'] === (int) ($sessionUser['id'] ?? 0);
     $status = (string) ($recordRow['status'] ?? OPCR_STATUS_DRAFT);
     $canManageDraft = $status === OPCR_STATUS_DRAFT && ($isOwner || $isAdmin);
+    $canReviewDraft = $isAdmin && in_array($status, [OPCR_STATUS_DRAFT, OPCR_STATUS_SUBMITTED], true);
 
     return [
         'can_approve' => $isAdmin && $status === OPCR_STATUS_REVIEWED,
         'can_delete' => $canManageDraft,
         'can_edit' => $canManageDraft,
-        'can_review' => $isAdmin && $status === OPCR_STATUS_SUBMITTED,
+        'can_review' => $canReviewDraft,
         'can_submit' => $canManageDraft,
         'is_owner' => $isOwner,
     ];
@@ -1070,10 +1066,19 @@ try {
                 } elseif ($status === OPCR_STATUS_REVIEWED) {
                     requireActionPermission(
                         $permissions['can_review'],
-                        'Only an admin can review a submitted OPCR record.'
+                        'Only an admin can review a draft or submitted OPCR record.'
                     );
+
+                    if (getItemCountForRecord($conn, (int) $recordId) < 1) {
+                        respond(422, [
+                            'message' => 'Add at least one OPCR item before reviewing the record.',
+                        ]);
+                    }
+
                     $nextStatus = OPCR_STATUS_REVIEWED;
                     $fieldUpdates = [
+                        'reviewed_by_name' => getDefaultPreparedByName($sessionUser, $currentProfile),
+                        'reviewed_by_title' => getDefaultPreparedByTitle($sessionUser, $currentProfile),
                         'reviewed_at' => (new DateTimeImmutable())->format('Y-m-d H:i:s'),
                     ];
                     $auditAction = 'opcr.record.reviewed';
@@ -1085,6 +1090,8 @@ try {
                     );
                     $nextStatus = OPCR_STATUS_APPROVED;
                     $fieldUpdates = [
+                        'approved_by_name' => getDefaultPreparedByName($sessionUser, $currentProfile),
+                        'approved_by_title' => getDefaultPreparedByTitle($sessionUser, $currentProfile),
                         'approved_at' => (new DateTimeImmutable())->format('Y-m-d H:i:s'),
                     ];
                     $auditAction = 'opcr.record.approved';

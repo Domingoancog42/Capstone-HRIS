@@ -28,6 +28,11 @@ import {
   normalizeSystemSettings,
   storeSystemSettings,
 } from '../../../utils/systemSettings';
+import {
+  ACTION_LABELS,
+  MODULES_BY_CATEGORY,
+  PERMISSIONS_UPDATED_EVENT,
+} from '../../../utils/permissions';
 
 const settingsCards = [
   {
@@ -108,6 +113,67 @@ const settingsCards = [
     title: 'Deductions',
   },
 ];
+
+const relocatedSettingsCardPaths = new Set([
+  '/dashboard/settings/designation',
+  '/dashboard/settings/roles',
+  '/dashboard/settings/leave-types',
+]);
+
+const settingsOverviewCards = settingsCards.filter(
+  (card) => !relocatedSettingsCardPaths.has(card.path),
+);
+
+const defaultSettingsSectionContext = {
+  backLabel: 'Back to Settings',
+  backPath: '/dashboard/settings',
+  kicker: 'Settings',
+};
+
+const settingsSectionContexts = [
+  {
+    backLabel: 'Back to User Management',
+    backPath: '/dashboard/usermanagement',
+    kicker: 'User Management',
+    matchPath: '/dashboard/settings/roles',
+  },
+  {
+    backLabel: 'Back to Employee Management',
+    backPath: '/dashboard/employeemanagement',
+    kicker: 'Employee Management',
+    matchPath: '/dashboard/settings/designation',
+  },
+  {
+    backLabel: 'Back to Employee Management',
+    backPath: '/dashboard/employeemanagement',
+    kicker: 'Employee Management',
+    matchPath: '/dashboard/settings/leave-types',
+  },
+];
+
+function getSettingsSectionContext(pathname = '') {
+  return (
+    settingsSectionContexts.find((context) => pathname.startsWith(context.matchPath)) ??
+    defaultSettingsSectionContext
+  );
+}
+
+function SettingsBackButton() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const settingsContext = getSettingsSectionContext(location.pathname);
+
+  return (
+    <button
+      className="settings-card-action"
+      onClick={() => navigate(settingsContext.backPath)}
+      type="button"
+    >
+      <ArrowLeft size={16} strokeWidth={2.2} />
+      <span>{settingsContext.backLabel}</span>
+    </button>
+  );
+}
 
 const deductionReferenceRows = [
   { category: 'Fixed', group: 'Attendance', name: 'Late' },
@@ -284,14 +350,304 @@ async function fetchRolesFromApi() {
   return Array.isArray(response.data?.roles) ? response.data.roles : [];
 }
 
+const ROLE_PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete'];
+const MODULE_ACTIONS_BY_KEY = MODULES_BY_CATEGORY.flatMap(({ modules }) => modules).reduce(
+  (actionMap, module) => ({
+    ...actionMap,
+    [module.key]: Array.isArray(module.actions) && module.actions.length > 0
+      ? module.actions
+      : ROLE_PERMISSION_ACTIONS,
+  }),
+  {},
+);
+
+function createEmptyRolePermissionEntries() {
+  return MODULES_BY_CATEGORY.flatMap(({ category, modules }) =>
+    modules.map((module) => ({
+      actions: [],
+      category,
+      description: module.description,
+      is_enabled: false,
+      module_key: module.key,
+      module_name: module.name,
+    })),
+  );
+}
+
+function findRolePermissionEntry(permissions, moduleKey) {
+  return permissions.find((permission) => permission.module_key === moduleKey) ?? null;
+}
+
+function getRolePermissionActions(moduleKey) {
+  return MODULE_ACTIONS_BY_KEY[moduleKey] ?? ROLE_PERMISSION_ACTIONS;
+}
+
+function normalizeRolePermissionActions(actions = [], moduleKey = '') {
+  const selectedActions = new Set(Array.isArray(actions) ? actions : []);
+  return getRolePermissionActions(moduleKey).filter((actionKey) => selectedActions.has(actionKey));
+}
+
+function getRolePermissionSummary(permissions = []) {
+  return permissions.reduce(
+    (summary, permission) => ({
+      actionCount:
+        summary.actionCount +
+        normalizeRolePermissionActions(permission.actions, permission.module_key).length,
+      moduleCount: summary.moduleCount + (permission.is_enabled ? 1 : 0),
+    }),
+    {
+      actionCount: 0,
+      moduleCount: 0,
+    },
+  );
+}
+
+function toRolePermissionPayload(permission) {
+  const actions = normalizeRolePermissionActions(permission.actions, permission.module_key);
+
+  return {
+    actions,
+    category: permission.category,
+    is_enabled: actions.length > 0,
+    module_key: permission.module_key,
+    module_name: permission.module_name,
+  };
+}
+
 async function fetchLeaveTypesFromApi() {
   const response = await api.get('/leave-types.php');
   return Array.isArray(response.data?.leaveTypes)
     ? response.data.leaveTypes.map((leaveType) => ({
         ...leaveType,
         is_archived: Number(leaveType.is_archived) === 1,
+        with_pay:
+          leaveType.with_pay === null || leaveType.with_pay === undefined
+            ? null
+            : Number(leaveType.with_pay) === 1,
       }))
     : [];
+}
+
+const emptyLeaveTypeFormState = {
+  applicableTo: '',
+  daysPerYear: '',
+  description: '',
+  entitlementRules: '',
+  name: '',
+  withPay: '',
+};
+
+const leaveTypePolicyTemplates = [
+  {
+    aliases: ['Vacation Leave', 'Vacation'],
+    audience: 'All',
+    badgeLabel: 'VL',
+    badgeTone: 'blue',
+    daysLabel: '15/yr',
+    entitlement:
+      '1.25 days/month earned. Must file in advance. Can be monetized (max 10 days/yr). Unused balance accumulates.',
+    label: 'Vacation Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Sick Leave', 'Sick'],
+    audience: 'All',
+    badgeLabel: 'SL',
+    badgeTone: 'mint',
+    daysLabel: '15/yr',
+    entitlement:
+      '1.25 days/month earned. Requires medical certificate for 5+ consecutive days. 50% of SL balance monetized upon retirement.',
+    label: 'Sick Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Forced Leave', 'Mandatory/Forced Leave', 'Mandatory/Forced'],
+    audience: 'All',
+    badgeLabel: 'FL',
+    badgeTone: 'sand',
+    daysLabel: '5/yr',
+    entitlement:
+      '5 mandatory days from VL balance annually. Agency-scheduled. Must be availed or it is forfeited.',
+    label: 'Forced Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Special Privilege Leave', 'Special Privilege', 'Special Leave'],
+    audience: 'All',
+    badgeLabel: 'SPL',
+    badgeTone: 'lavender',
+    daysLabel: '3/yr',
+    entitlement:
+      '3 days for personal milestones (birthday, wedding anniversary, graduation). Non-cumulative, non-commutative.',
+    label: 'Special Privilege',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Maternity Leave', 'Maternity'],
+    audience: 'Female',
+    badgeLabel: 'ML',
+    badgeTone: 'rose',
+    daysLabel: '105',
+    entitlement:
+      '105 days for normal delivery; +15 days for solo parents. 60 days for miscarriage/EUP. RA 11210.',
+    label: 'Maternity Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Paternity Leave', 'Paternity'],
+    audience: 'Male',
+    badgeLabel: 'PL',
+    badgeTone: 'sky',
+    daysLabel: '7',
+    entitlement:
+      '7 days for the first 4 deliveries of legitimate spouse. RA 8187.',
+    label: 'Paternity Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Solo Parent Leave', 'Solo Parent'],
+    audience: 'Solo parent',
+    badgeLabel: 'Solo',
+    badgeTone: 'amber',
+    daysLabel: '7/yr',
+    entitlement:
+      '7 days per year. Must present Solo Parent ID. RA 8972.',
+    label: 'Solo Parent Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Study Leave', 'Study'],
+    audience: 'All',
+    badgeLabel: 'Study',
+    badgeTone: 'stone',
+    daysLabel: 'Up to 6mo',
+    entitlement:
+      'Max 6 months with pay for bar/board exam review. Must have 2-yr service. Requires agency approval and return-of-service.',
+    label: 'Study Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['VAWC Leave', '10-Day VAWC Leave', '10-Day VAWC'],
+    audience: 'Female',
+    badgeLabel: 'VAWC',
+    badgeTone: 'blush',
+    daysLabel: '10/yr',
+    entitlement:
+      '10 days for victims of violence against women and children. RA 9262. Requires Barangay Protection Order or police report.',
+    label: 'VAWC Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: [
+      'Special Emergency (Calamity) Leave',
+      'Special Emergency(Calamity)',
+      'Special Emergency Calamity',
+      'Calamity Leave',
+      'Calamity',
+    ],
+    audience: 'All',
+    badgeLabel: 'Calamity',
+    badgeTone: 'coral',
+    daysLabel: '5 max',
+    entitlement:
+      'Up to 5 days for natural/man-made calamities affecting employee or immediate family. Charged against VL. CSC MC No. 2, s. 2012.',
+    label: 'Special Emergency',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: [
+      'Rehabilitation Leave',
+      'Rehabilitation Privilege Leave',
+      'Rehabilitation Privilege',
+    ],
+    audience: 'All',
+    badgeLabel: 'Rehab',
+    badgeTone: 'teal',
+    daysLabel: 'Up to 6mo',
+    entitlement:
+      '6 months for injuries/illness in line of duty. Requires medical certificate. Charged against SL then VL if insufficient.',
+    label: 'Rehabilitation Leave',
+    payLabel: 'Yes',
+  },
+  {
+    aliases: ['Adoption Leave', 'Adoption'],
+    audience: 'All adopters',
+    badgeLabel: 'Adoption',
+    badgeTone: 'peach',
+    daysLabel: '105/7',
+    entitlement:
+      'Female: 105 days. Male: 7 days. For adopting a child below 7 years old. RA 8552 - Domestic Adoption Act.',
+    label: 'Adoption Leave',
+    payLabel: 'Yes',
+  },
+];
+
+function normalizeLeaveTypeTemplateKey(value = '') {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[()]/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const leaveTypePolicyTemplateLookup = leaveTypePolicyTemplates.reduce((lookup, template, index) => {
+  const normalizedTemplate = {
+    ...template,
+    sortOrder: index,
+  };
+
+  template.aliases.forEach((alias) => {
+    lookup[normalizeLeaveTypeTemplateKey(alias)] = normalizedTemplate;
+  });
+
+  return lookup;
+}, {});
+
+function createLeaveTypeBadgeLabel(name = '') {
+  const normalizedName = String(name ?? '').trim();
+
+  if (!normalizedName) {
+    return '--';
+  }
+
+  const words = normalizedName.split(/[^A-Za-z0-9]+/).filter(Boolean);
+
+  if (words.length === 1) {
+    return words[0].slice(0, 4);
+  }
+
+  return words
+    .slice(0, 4)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase();
+}
+
+function buildLeaveTypeDisplayMeta(leaveType, fallbackIndex) {
+  const template = leaveTypePolicyTemplateLookup[
+    normalizeLeaveTypeTemplateKey(leaveType.name)
+  ];
+
+  const hasExplicitWithPay =
+    leaveType.with_pay === true || leaveType.with_pay === false;
+  const fallbackPayLabel = template?.payLabel ?? 'Check policy';
+
+  return {
+    audience:
+      leaveType.applicable_to?.trim() || template?.audience || 'As assigned',
+    badgeLabel: template?.badgeLabel || createLeaveTypeBadgeLabel(leaveType.name),
+    badgeTone: template?.badgeTone || 'neutral',
+    daysLabel: leaveType.days_per_year?.trim() || template?.daysLabel || 'Varies',
+    entitlement:
+      leaveType.entitlement_rules?.trim() ||
+      leaveType.description?.trim() ||
+      template?.entitlement ||
+      'Custom leave type. Update the leave rules to document entitlement and filing requirements.',
+    label: leaveType.name?.trim() || template?.label || 'Unnamed leave type',
+    payLabel: hasExplicitWithPay ? (leaveType.with_pay ? 'Yes' : 'No') : fallbackPayLabel,
+    sortOrder: Number(leaveType.sort_order) || template?.sortOrder || leaveTypePolicyTemplates.length + fallbackIndex,
+  };
 }
 
 export default function AdminSettingsPage() {
@@ -351,13 +707,13 @@ export default function AdminSettingsPage() {
           <h2>System settings</h2>
         </div>
         <p className="dashboard-section-copy">
-          Manage security, audit tools, and core HR master data from one admin
-          workspace.
+          Manage security, audit tools, backups, and shared admin configuration from
+          one workspace.
         </p>
       </div>
 
       <div className="dashboard-grid settings-grid">
-        {settingsCards.map((card, index) => {
+        {settingsOverviewCards.map((card, index) => {
           const isActive = activeSettingsPath === card.path;
 
           return (
@@ -772,7 +1128,8 @@ function DivisionSettingsSection() {
 }
 
 function DesignationSettingsSection() {
-  const navigate = useNavigate();
+  const location = useLocation();
+  const settingsContext = getSettingsSectionContext(location.pathname);
   const [designations, setDesignations] = useState([]);
   const [divisions, setDivisions] = useState([]);
   const [designationName, setDesignationName] = useState('');
@@ -1012,7 +1369,7 @@ function DesignationSettingsSection() {
     <section className="settings-detail-page">
       <div className="dashboard-section-header">
         <div>
-          <p className="dashboard-section-kicker">Settings</p>
+          <p className="dashboard-section-kicker">{settingsContext.kicker}</p>
           <h2>Designation</h2>
         </div>
         <p className="dashboard-section-copy">
@@ -1022,14 +1379,7 @@ function DesignationSettingsSection() {
       </div>
 
       <div className="settings-detail-toolbar">
-        <button
-          className="settings-card-action"
-          onClick={() => navigate('/dashboard/settings')}
-          type="button"
-        >
-          <ArrowLeft size={16} strokeWidth={2.2} />
-          <span>Back to Settings</span>
-        </button>
+        <SettingsBackButton />
 
         <div className="settings-detail-actions">
           <button
@@ -1188,9 +1538,11 @@ function DesignationSettingsSection() {
 }
 
 function RoleSettingsSection() {
-  const navigate = useNavigate();
+  const location = useLocation();
+  const settingsContext = getSettingsSectionContext(location.pathname);
   const [roles, setRoles] = useState([]);
   const [roleName, setRoleName] = useState('');
+  const [rolePermissions, setRolePermissions] = useState(() => createEmptyRolePermissionEntries());
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1235,14 +1587,66 @@ function RoleSettingsSection() {
 
   const closeModal = () => {
     setRoleName('');
+    setRolePermissions(createEmptyRolePermissionEntries());
     setFormError('');
     setIsModalOpen(false);
   };
 
   const openAddModal = () => {
     setRoleName('');
+    setRolePermissions(createEmptyRolePermissionEntries());
     setFormError('');
     setIsModalOpen(true);
+  };
+
+  const togglePermissionAction = (moduleKey, actionKey, isChecked) => {
+    setRolePermissions((currentPermissions) =>
+      currentPermissions.map((permission) => {
+        if (permission.module_key !== moduleKey) {
+          return permission;
+        }
+
+        const nextActionSet = new Set(permission.actions);
+
+        if (isChecked) {
+          nextActionSet.add(actionKey);
+        } else {
+          nextActionSet.delete(actionKey);
+        }
+
+        const actions = normalizeRolePermissionActions(Array.from(nextActionSet), moduleKey);
+
+        return {
+          ...permission,
+          actions,
+          is_enabled: actions.length > 0,
+        };
+      }),
+    );
+    setFormError('');
+  };
+
+  const toggleModuleActions = (moduleKey) => {
+    setRolePermissions((currentPermissions) =>
+      currentPermissions.map((permission) => {
+        if (permission.module_key !== moduleKey) {
+          return permission;
+        }
+
+        const availableActions = getRolePermissionActions(moduleKey);
+        const hasEveryAction = availableActions.every((actionKey) =>
+          permission.actions.includes(actionKey),
+        );
+        const actions = hasEveryAction ? [] : availableActions;
+
+        return {
+          ...permission,
+          actions,
+          is_enabled: actions.length > 0,
+        };
+      }),
+    );
+    setFormError('');
   };
 
   const handleSubmit = async (event) => {
@@ -1255,16 +1659,27 @@ function RoleSettingsSection() {
       return;
     }
 
+    const roleAlreadyExists = roles.some(
+      (role) => String(role.name ?? '').trim().toLowerCase() === trimmedName.toLowerCase(),
+    );
+
+    if (roleAlreadyExists) {
+      setFormError('A role with this name already exists.');
+      return;
+    }
+
     setIsSaving(true);
     setFormError('');
 
     try {
       await api.post('/roles.php', {
         name: trimmedName,
+        permissions: rolePermissions.map(toRolePermissionPayload),
       });
       await reloadRoles();
       closeModal();
-      await showSuccessToast('Role added');
+      window.dispatchEvent(new Event(PERMISSIONS_UPDATED_EVENT));
+      await showSuccessToast('Role added with permissions');
     } catch (error) {
       setFormError(getRequestErrorMessage(error, 'Unable to save the role right now.'));
     } finally {
@@ -1272,11 +1687,13 @@ function RoleSettingsSection() {
     }
   };
 
+  const permissionSummary = getRolePermissionSummary(rolePermissions);
+
   return (
     <section className="settings-detail-page">
       <div className="dashboard-section-header">
         <div>
-          <p className="dashboard-section-kicker">Settings</p>
+          <p className="dashboard-section-kicker">{settingsContext.kicker}</p>
           <h2>Roles</h2>
         </div>
         <p className="dashboard-section-copy">
@@ -1286,19 +1703,12 @@ function RoleSettingsSection() {
       </div>
 
       <div className="settings-detail-toolbar">
-        <button
-          className="settings-card-action"
-          onClick={() => navigate('/dashboard/settings')}
-          type="button"
-        >
-          <ArrowLeft size={16} strokeWidth={2.2} />
-          <span>Back to Settings</span>
-        </button>
+        <SettingsBackButton />
 
         <div className="settings-detail-actions">
           <button className="user-management-add" onClick={openAddModal} type="button">
             <Plus size={16} strokeWidth={2.2} />
-            <span>Add role</span>
+            <span>Add Role</span>
           </button>
 
           <div className="settings-detail-pill">
@@ -1336,11 +1746,11 @@ function RoleSettingsSection() {
 
       {isModalOpen ? (
         <div className="user-modal-backdrop">
-          <div className="user-modal settings-modal">
+          <div className="user-modal settings-modal settings-role-modal">
             <div className="user-modal-header">
               <div>
                 <p className="dashboard-card-label">Role Form</p>
-                <h3>Add role</h3>
+                <h3>Add Role</h3>
               </div>
 
               <button className="user-modal-close" onClick={closeModal} type="button">
@@ -1348,17 +1758,108 @@ function RoleSettingsSection() {
               </button>
             </div>
 
-            <form className="user-modal-form" onSubmit={handleSubmit}>
+            <form className="user-modal-form role-permission-form" onSubmit={handleSubmit}>
               <label className="user-modal-field" htmlFor="role-name">
                 <span>Role Name</span>
                 <input
                   id="role-name"
-                  onChange={(event) => setRoleName(event.target.value)}
-                  placeholder="Enter role name"
+                  onChange={(event) => {
+                    setRoleName(event.target.value);
+                    setFormError('');
+                  }}
+                  placeholder="Editor, Viewer, Manager"
                   type="text"
                   value={roleName}
                 />
               </label>
+
+              <div className="role-permission-summary">
+                <span>{`${permissionSummary.moduleCount} modules selected`}</span>
+                <span>{`${permissionSummary.actionCount} access levels selected`}</span>
+              </div>
+
+              <div className="role-permission-catalog">
+                {MODULES_BY_CATEGORY.map((categoryGroup) => {
+                  const categorySelectedCount = categoryGroup.modules.filter((module) => {
+                    const permission = findRolePermissionEntry(rolePermissions, module.key);
+                    return permission?.is_enabled;
+                  }).length;
+
+                  return (
+                    <section className="role-permission-category" key={categoryGroup.category}>
+                      <div className="role-permission-category-head">
+                        <p>{categoryGroup.category}</p>
+                        <span>{`${categorySelectedCount}/${categoryGroup.modules.length}`}</span>
+                      </div>
+
+                      <div className="role-permission-module-list">
+                        {categoryGroup.modules.map((module) => {
+                          const permission = findRolePermissionEntry(rolePermissions, module.key);
+                          const selectedActions = permission?.actions ?? [];
+                          const availableActions = getRolePermissionActions(module.key);
+                          const hasEveryAction = availableActions.every((actionKey) =>
+                            selectedActions.includes(actionKey),
+                          );
+
+                          return (
+                            <article
+                              className={`role-permission-module${
+                                permission?.is_enabled ? ' is-enabled' : ''
+                              }`}
+                              key={module.key}
+                            >
+                              <div className="role-permission-module-head">
+                                <div className="role-permission-module-copy">
+                                  <strong>{module.name}</strong>
+                                  <span>{module.key}</span>
+                                </div>
+
+                                <button
+                                  className="role-permission-select-toggle"
+                                  onClick={() => toggleModuleActions(module.key)}
+                                  type="button"
+                                >
+                                  {hasEveryAction ? 'Deselect all' : 'Select all'}
+                                </button>
+                              </div>
+
+                              <div className="role-permission-action-grid">
+                                {availableActions.map((actionKey) => {
+                                  const actionId = `role-${module.key}-${actionKey}`
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9]+/g, '-');
+
+                                  return (
+                                    <label
+                                      className="role-permission-action-checkbox"
+                                      htmlFor={actionId}
+                                      key={actionKey}
+                                    >
+                                      <input
+                                        checked={selectedActions.includes(actionKey)}
+                                        id={actionId}
+                                        onChange={(event) =>
+                                          togglePermissionAction(
+                                            module.key,
+                                            actionKey,
+                                            event.target.checked,
+                                          )
+                                        }
+                                        type="checkbox"
+                                      />
+                                      <span>{ACTION_LABELS[actionKey] ?? actionKey}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
 
               {formError ? <p className="auth-error">{formError}</p> : null}
 
@@ -1386,10 +1887,10 @@ function RoleSettingsSection() {
 }
 
 function LeaveTypeSettingsSection() {
-  const navigate = useNavigate();
+  const location = useLocation();
+  const settingsContext = getSettingsSectionContext(location.pathname);
   const [leaveTypes, setLeaveTypes] = useState([]);
-  const [leaveTypeName, setLeaveTypeName] = useState('');
-  const [leaveTypeDescription, setLeaveTypeDescription] = useState('');
+  const [leaveTypeForm, setLeaveTypeForm] = useState(emptyLeaveTypeFormState);
   const [formError, setFormError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1435,16 +1936,22 @@ function LeaveTypeSettingsSection() {
     setLeaveTypes(nextLeaveTypes);
   };
 
+  const updateLeaveTypeFormField = (fieldName, value) => {
+    setLeaveTypeForm((currentForm) => ({
+      ...currentForm,
+      [fieldName]: value,
+    }));
+    setFormError('');
+  };
+
   const closeModal = () => {
-    setLeaveTypeName('');
-    setLeaveTypeDescription('');
+    setLeaveTypeForm(emptyLeaveTypeFormState);
     setFormError('');
     setIsModalOpen(false);
   };
 
   const openAddModal = () => {
-    setLeaveTypeName('');
-    setLeaveTypeDescription('');
+    setLeaveTypeForm(emptyLeaveTypeFormState);
     setFormError('');
     setIsModalOpen(true);
   };
@@ -1452,8 +1959,11 @@ function LeaveTypeSettingsSection() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const trimmedName = leaveTypeName.trim();
-    const trimmedDescription = leaveTypeDescription.trim();
+    const trimmedName = leaveTypeForm.name.trim();
+    const trimmedDescription = leaveTypeForm.description.trim();
+    const trimmedEntitlementRules = leaveTypeForm.entitlementRules.trim();
+    const trimmedDaysPerYear = leaveTypeForm.daysPerYear.trim();
+    const trimmedApplicableTo = leaveTypeForm.applicableTo.trim();
 
     if (!trimmedName) {
       setFormError('Please enter a leave type name.');
@@ -1465,8 +1975,13 @@ function LeaveTypeSettingsSection() {
 
     try {
       await api.post('/leave-types.php', {
+        applicable_to: trimmedApplicableTo,
+        days_per_year: trimmedDaysPerYear,
         description: trimmedDescription,
+        entitlement_rules: trimmedEntitlementRules,
         name: trimmedName,
+        with_pay:
+          leaveTypeForm.withPay === '' ? null : leaveTypeForm.withPay === '1',
       });
       await reloadLeaveTypes();
       closeModal();
@@ -1481,6 +1996,8 @@ function LeaveTypeSettingsSection() {
   };
 
   const handleEditLeaveType = async (leaveType) => {
+    const withPayValue =
+      leaveType.with_pay === true ? '1' : leaveType.with_pay === false ? '0' : '';
     const result = await Swal.fire({
       confirmButtonColor: '#cb1747',
       confirmButtonText: 'Save changes',
@@ -1488,16 +2005,44 @@ function LeaveTypeSettingsSection() {
       html: `
         <label class="swal2-field-label" for="swal-leave-type-name">Leave type</label>
         <input id="swal-leave-type-name" class="swal2-input" value="${escapeHtml(leaveType.name)}" />
-        <label class="swal2-field-label" for="swal-leave-type-description">Description</label>
-        <textarea id="swal-leave-type-description" class="swal2-textarea" placeholder="Enter description">${escapeHtml(
+        <label class="swal2-field-label" for="swal-leave-type-description">Short description</label>
+        <textarea id="swal-leave-type-description" class="swal2-textarea" placeholder="Enter short description">${escapeHtml(
           leaveType.description ?? '',
         )}</textarea>
+        <label class="swal2-field-label" for="swal-leave-type-entitlement-rules">Entitlement / Rules</label>
+        <textarea id="swal-leave-type-entitlement-rules" class="swal2-textarea" placeholder="Enter entitlement or rules">${escapeHtml(
+          leaveType.entitlement_rules ?? '',
+        )}</textarea>
+        <label class="swal2-field-label" for="swal-leave-type-days-per-year">Days/Yr</label>
+        <input id="swal-leave-type-days-per-year" class="swal2-input" placeholder="e.g. 15/yr or Up to 6mo" value="${escapeHtml(
+          leaveType.days_per_year ?? '',
+        )}" />
+        <label class="swal2-field-label" for="swal-leave-type-with-pay">With pay?</label>
+        <select id="swal-leave-type-with-pay" class="swal2-select">
+          <option value="" ${withPayValue === '' ? 'selected' : ''}>Not set</option>
+          <option value="1" ${withPayValue === '1' ? 'selected' : ''}>Yes</option>
+          <option value="0" ${withPayValue === '0' ? 'selected' : ''}>No</option>
+        </select>
+        <label class="swal2-field-label" for="swal-leave-type-applicable-to">Who</label>
+        <input id="swal-leave-type-applicable-to" class="swal2-input" placeholder="e.g. All, Female, Solo parent" value="${escapeHtml(
+          leaveType.applicable_to ?? '',
+        )}" />
       `,
       preConfirm: () => {
         const nameInput = document.getElementById('swal-leave-type-name');
         const descriptionInput = document.getElementById('swal-leave-type-description');
+        const entitlementRulesInput = document.getElementById(
+          'swal-leave-type-entitlement-rules',
+        );
+        const daysPerYearInput = document.getElementById('swal-leave-type-days-per-year');
+        const withPayInput = document.getElementById('swal-leave-type-with-pay');
+        const applicableToInput = document.getElementById('swal-leave-type-applicable-to');
         const nextName = nameInput?.value.trim() ?? '';
         const nextDescription = descriptionInput?.value.trim() ?? '';
+        const nextEntitlementRules = entitlementRulesInput?.value.trim() ?? '';
+        const nextDaysPerYear = daysPerYearInput?.value.trim() ?? '';
+        const nextWithPay = withPayInput?.value ?? '';
+        const nextApplicableTo = applicableToInput?.value.trim() ?? '';
 
         if (!nextName) {
           Swal.showValidationMessage('Leave type name is required.');
@@ -1505,8 +2050,12 @@ function LeaveTypeSettingsSection() {
         }
 
         return {
+          applicable_to: nextApplicableTo,
+          days_per_year: nextDaysPerYear,
           description: nextDescription,
+          entitlement_rules: nextEntitlementRules,
           name: nextName,
+          with_pay: nextWithPay === '' ? null : nextWithPay === '1',
         };
       },
       showCancelButton: true,
@@ -1533,15 +2082,19 @@ function LeaveTypeSettingsSection() {
     }
   };
 
-  const handleArchiveLeaveType = async (leaveType) => {
+  const handleToggleLeaveTypeStatus = async (leaveType) => {
+    const leaveTypeLabel = leaveType.label || leaveType.name;
+    const isInactive = Boolean(leaveType.is_archived);
     const result = await Swal.fire({
       cancelButtonText: 'Cancel',
-      confirmButtonColor: '#d97706',
-      confirmButtonText: 'Archive',
+      confirmButtonColor: isInactive ? '#15803d' : '#d97706',
+      confirmButtonText: isInactive ? 'Activate' : 'Inactivate',
       icon: 'warning',
       showCancelButton: true,
-      text: `Archive "${leaveType.name}"?`,
-      title: 'Archive leave type',
+      text: isInactive
+        ? `Mark "${leaveTypeLabel}" as active again?`
+        : `Mark "${leaveTypeLabel}" as inactive?`,
+      title: isInactive ? 'Activate leave type' : 'Inactivate leave type',
     });
 
     if (!result.isConfirmed) {
@@ -1553,55 +2106,50 @@ function LeaveTypeSettingsSection() {
 
     try {
       await api.put(`/leave-types.php?id=${leaveType.id}`, {
-        isArchived: true,
+        isArchived: !isInactive,
       });
       await reloadLeaveTypes();
-      await showSuccessToast('Leave type archived');
+      await showSuccessToast(isInactive ? 'Leave type activated' : 'Leave type inactivated');
     } catch (error) {
       setPageError(
-        getRequestErrorMessage(error, 'Unable to archive the leave type right now.'),
+        getRequestErrorMessage(
+          error,
+          isInactive
+            ? 'Unable to activate the leave type right now.'
+            : 'Unable to inactivate the leave type right now.',
+        ),
       );
     } finally {
       setProcessingLeaveTypeId(null);
     }
   };
 
-  const handleDeleteLeaveType = async (leaveType) => {
-    const result = await Swal.fire({
-      cancelButtonText: 'Cancel',
-      confirmButtonColor: '#c73756',
-      confirmButtonText: 'Delete',
-      icon: 'warning',
-      showCancelButton: true,
-      text: `Delete "${leaveType.name}" permanently?`,
-      title: 'Delete leave type',
-    });
+  const leaveTypeDisplayRows = useMemo(
+    () =>
+      leaveTypes
+        .map((leaveType, index) => ({
+          ...leaveType,
+          ...buildLeaveTypeDisplayMeta(leaveType, index),
+        }))
+        .sort((leftRow, rightRow) => {
+          if (leftRow.sortOrder !== rightRow.sortOrder) {
+            return leftRow.sortOrder - rightRow.sortOrder;
+          }
 
-    if (!result.isConfirmed) {
-      return;
-    }
+          if (Number(leftRow.is_archived) !== Number(rightRow.is_archived)) {
+            return Number(leftRow.is_archived) - Number(rightRow.is_archived);
+          }
 
-    setProcessingLeaveTypeId(leaveType.id);
-    setPageError('');
-
-    try {
-      await api.delete(`/leave-types.php?id=${leaveType.id}`);
-      await reloadLeaveTypes();
-      await showSuccessToast('Leave type deleted');
-    } catch (error) {
-      setPageError(
-        getRequestErrorMessage(error, 'Unable to delete the leave type right now.'),
-      );
-    } finally {
-      setProcessingLeaveTypeId(null);
-    }
-  };
+          return String(leftRow.label).localeCompare(String(rightRow.label));
+        }),
+    [leaveTypes],
+  );
 
   return (
     <section className="settings-detail-page">
       <div className="dashboard-section-header">
         <div>
-          <p className="dashboard-section-kicker">Settings</p>
+          <p className="dashboard-section-kicker">{settingsContext.kicker}</p>
           <h2>Leave Types</h2>
         </div>
         <p className="dashboard-section-copy">
@@ -1611,14 +2159,7 @@ function LeaveTypeSettingsSection() {
       </div>
 
       <div className="settings-detail-toolbar">
-        <button
-          className="settings-card-action"
-          onClick={() => navigate('/dashboard/settings')}
-          type="button"
-        >
-          <ArrowLeft size={16} strokeWidth={2.2} />
-          <span>Back to Settings</span>
-        </button>
+        <SettingsBackButton />
 
         <div className="settings-detail-actions">
           <button className="user-management-add" onClick={openAddModal} type="button">
@@ -1628,7 +2169,9 @@ function LeaveTypeSettingsSection() {
 
           <div className="settings-detail-pill">
             <ClipboardList size={16} strokeWidth={2.2} />
-            <span>{`${leaveTypes.length} leave type${leaveTypes.length === 1 ? '' : 's'}`}</span>
+            <span>{`${leaveTypeDisplayRows.length} leave type${
+              leaveTypeDisplayRows.length === 1 ? '' : 's'
+            }`}</span>
           </div>
         </div>
       </div>
@@ -1638,58 +2181,97 @@ function LeaveTypeSettingsSection() {
       <section className="settings-data-card">
         <div className="settings-data-table">
           <div className="settings-data-row settings-data-row-head settings-data-row-leave-type">
-            <span>#</span>
-            <span>Leave Type</span>
-            <span>Description</span>
+            <span>Type</span>
+            <span>Entitlement / Rules</span>
+            <span>Days/Yr</span>
+            <span>With Pay?</span>
+            <span>Who</span>
             <span>Actions</span>
           </div>
 
           {isLoading ? (
             <div className="settings-data-empty">Loading leave types...</div>
-          ) : leaveTypes.length === 0 ? (
+          ) : leaveTypeDisplayRows.length === 0 ? (
             <div className="settings-data-empty">No leave types found.</div>
           ) : (
-            leaveTypes.map((leaveType, index) => (
+            leaveTypeDisplayRows.map((leaveType) => (
               <div
                 className="settings-data-row settings-data-row-leave-type"
                 key={leaveType.id}
               >
-                <span>{index + 1}</span>
-                <span>{leaveType.name}</span>
-                <span>{leaveType.description || 'No description provided.'}</span>
-                <div className="settings-action-group">
+                <div className="settings-leave-type-cell" data-label="Type">
+                  <span
+                    className={`settings-leave-type-badge is-${leaveType.badgeTone}`}
+                  >
+                    {leaveType.badgeLabel}
+                  </span>
+
+                  <div className="settings-leave-type-copy">
+                    <strong>{leaveType.label}</strong>
+                    {leaveType.is_archived ? (
+                      <span className="settings-leave-type-state is-archived">
+                        Inactive
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="settings-leave-type-rules" data-label="Entitlement / Rules">
+                  <p>{leaveType.entitlement}</p>
+                </div>
+
+                <div className="settings-leave-type-metric" data-label="Days/Yr">
+                  {leaveType.daysLabel}
+                </div>
+
+                <div className="settings-leave-type-pay" data-label="With Pay?">
+                  <span
+                    className={`settings-leave-type-pay-pill${
+                      leaveType.payLabel === 'Yes' ? ' is-paid' : ''
+                    }`}
+                  >
+                    {leaveType.payLabel}
+                  </span>
+                </div>
+
+                <div className="settings-leave-type-audience" data-label="Who">
+                  {leaveType.audience}
+                </div>
+
+                <div
+                  className="settings-action-group settings-leave-type-actions"
+                  data-label="Actions"
+                >
                   <button
-                    className="user-action-button"
+                    aria-label={`Edit ${leaveType.label}`}
+                    className="user-action-button settings-leave-type-action-button"
                     disabled={isSaving || processingLeaveTypeId === leaveType.id}
                     onClick={() => handleEditLeaveType(leaveType)}
+                    title="Edit leave type"
                     type="button"
                   >
                     <Pencil size={14} strokeWidth={2.2} />
-                    <span>Edit</span>
                   </button>
 
                   <button
-                    className="user-action-button settings-action-archive"
-                    disabled={
-                      isSaving ||
-                      processingLeaveTypeId === leaveType.id ||
+                    aria-label={
                       leaveType.is_archived
+                        ? `Activate ${leaveType.label}`
+                        : `Inactivate ${leaveType.label}`
                     }
-                    onClick={() => handleArchiveLeaveType(leaveType)}
-                    type="button"
-                  >
-                    <Archive size={14} strokeWidth={2.2} />
-                    <span>{leaveType.is_archived ? 'Archived' : 'Archive'}</span>
-                  </button>
-
-                  <button
-                    className="user-action-button user-action-delete"
+                    className={`user-action-button settings-leave-type-action-button ${
+                      leaveType.is_archived ? 'user-action-restore' : 'settings-action-archive'
+                    }`}
                     disabled={isSaving || processingLeaveTypeId === leaveType.id}
-                    onClick={() => handleDeleteLeaveType(leaveType)}
+                    onClick={() => handleToggleLeaveTypeStatus(leaveType)}
+                    title={leaveType.is_archived ? 'Activate leave type' : 'Inactivate leave type'}
                     type="button"
                   >
-                    <Trash2 size={14} strokeWidth={2.2} />
-                    <span>Delete</span>
+                    {leaveType.is_archived ? (
+                      <RefreshCw size={14} strokeWidth={2.2} />
+                    ) : (
+                      <Archive size={14} strokeWidth={2.2} />
+                    )}
                   </button>
                 </div>
               </div>
@@ -1717,27 +2299,77 @@ function LeaveTypeSettingsSection() {
                 <span>Leave Type</span>
                 <input
                   id="leave-type-name"
-                  onChange={(event) => {
-                    setLeaveTypeName(event.target.value);
-                    setFormError('');
-                  }}
+                  onChange={(event) => updateLeaveTypeFormField('name', event.target.value)}
                   placeholder="Enter leave type name"
                   type="text"
-                  value={leaveTypeName}
+                  value={leaveTypeForm.name}
                 />
               </label>
 
               <label className="user-modal-field" htmlFor="leave-type-description">
-                <span>Description</span>
+                <span>Short Description</span>
                 <textarea
                   id="leave-type-description"
-                  onChange={(event) => {
-                    setLeaveTypeDescription(event.target.value);
-                    setFormError('');
-                  }}
-                  placeholder="Enter leave type description"
+                  onChange={(event) =>
+                    updateLeaveTypeFormField('description', event.target.value)
+                  }
+                  placeholder="Enter short description"
+                  rows={3}
+                  value={leaveTypeForm.description}
+                />
+              </label>
+
+              <label className="user-modal-field" htmlFor="leave-type-entitlement-rules">
+                <span>Entitlement / Rules</span>
+                <textarea
+                  id="leave-type-entitlement-rules"
+                  onChange={(event) =>
+                    updateLeaveTypeFormField('entitlementRules', event.target.value)
+                  }
+                  placeholder="Enter entitlement details or filing rules"
                   rows={4}
-                  value={leaveTypeDescription}
+                  value={leaveTypeForm.entitlementRules}
+                />
+              </label>
+
+              <label className="user-modal-field" htmlFor="leave-type-days-per-year">
+                <span>Days/Yr</span>
+                <input
+                  id="leave-type-days-per-year"
+                  onChange={(event) =>
+                    updateLeaveTypeFormField('daysPerYear', event.target.value)
+                  }
+                  placeholder="e.g. 15/yr or Up to 6mo"
+                  type="text"
+                  value={leaveTypeForm.daysPerYear}
+                />
+              </label>
+
+              <label className="user-modal-field" htmlFor="leave-type-with-pay">
+                <span>With Pay?</span>
+                <select
+                  id="leave-type-with-pay"
+                  onChange={(event) =>
+                    updateLeaveTypeFormField('withPay', event.target.value)
+                  }
+                  value={leaveTypeForm.withPay}
+                >
+                  <option value="">Not set</option>
+                  <option value="1">Yes</option>
+                  <option value="0">No</option>
+                </select>
+              </label>
+
+              <label className="user-modal-field" htmlFor="leave-type-applicable-to">
+                <span>Who</span>
+                <input
+                  id="leave-type-applicable-to"
+                  onChange={(event) =>
+                    updateLeaveTypeFormField('applicableTo', event.target.value)
+                  }
+                  placeholder="e.g. All, Female, Solo parent"
+                  type="text"
+                  value={leaveTypeForm.applicableTo}
                 />
               </label>
 

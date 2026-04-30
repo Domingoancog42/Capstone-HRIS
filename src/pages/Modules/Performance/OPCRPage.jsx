@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import Swal from 'sweetalert2';
 import { api } from '../../../services/api';
 import {
   createOpcrItem,
@@ -20,6 +22,22 @@ import {
 } from './opcrDocument';
 
 const STORAGE_KEYS = ['hris_user_session', 'hris_admin_session'];
+const STATUS_ACTION_CONFIG = {
+  approved: {
+    confirmButtonText: 'Approve OPCR',
+    confirmTitle: 'Approve this OPCR record?',
+    confirmText: 'This will finalize the OPCR record for printing and final endorsement.',
+    successText: 'The OPCR record has been approved.',
+    successTitle: 'OPCR approved',
+  },
+  reviewed: {
+    confirmButtonText: 'Mark Reviewed',
+    confirmTitle: 'Mark this OPCR as reviewed?',
+    confirmText: 'This marks the OPCR record as reviewed and ready for final approval.',
+    successText: 'The OPCR record is now ready for approval.',
+    successTitle: 'OPCR reviewed',
+  },
+};
 
 function resolveSessionUser(user) {
   if (user) {
@@ -55,7 +73,7 @@ function buildDefaultRecordForm(currentProfile, sessionUser, record = null) {
     return {
       approved_by_name: record.signatories?.approved_by?.name || '',
       approved_by_title: record.signatories?.approved_by?.title || '',
-      fiscal_year: String(record.fiscal_year || new Date().getFullYear()),
+      fiscal_year: record.fiscal_year ? String(record.fiscal_year) : '',
       office_name: record.office_name || '',
       period_label: record.period_label || '',
       prepared_by_name:
@@ -76,9 +94,9 @@ function buildDefaultRecordForm(currentProfile, sessionUser, record = null) {
   return {
     approved_by_name: '',
     approved_by_title: '',
-    fiscal_year: String(new Date().getFullYear()),
-    office_name: currentProfile?.division || '',
-    period_label: 'Annual',
+    fiscal_year: '',
+    office_name: '',
+    period_label: '',
     prepared_by_name: currentProfile?.full_name || sessionUser?.username || '',
     prepared_by_title: currentProfile?.designation || sessionUser?.role || '',
     reviewed_by_name: '',
@@ -119,24 +137,6 @@ function buildDefaultItemForm(item = null) {
   };
 }
 
-function formatDisplayDate(value) {
-  if (!value) {
-    return 'Not yet';
-  }
-
-  const parsedDate = new Date(value);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat('en-PH', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsedDate);
-}
-
 function computeDraftAverage(itemForm) {
   const ratingKeys = ['q1', 'q2', 'q3', 'q4'];
   const ratings = ratingKeys.map((key) => Number(itemForm[key]));
@@ -163,6 +163,7 @@ function RecordModal({
   onChange,
   onClose,
   onSubmit,
+  showSignatories = true,
   title,
 }) {
   if (!isOpen) {
@@ -205,6 +206,7 @@ function RecordModal({
                 min="2000"
                 name="fiscal_year"
                 onChange={onChange}
+                placeholder="e.g. 2026"
                 required
                 type="number"
                 value={form.fiscal_year}
@@ -217,83 +219,85 @@ function RecordModal({
                 id="opcr-period-label"
                 name="period_label"
                 onChange={onChange}
-                placeholder="e.g. Annual, 1st Semester, 2nd Semester"
+                placeholder="e.g. Annual"
                 required
                 value={form.period_label}
               />
             </label>
           </div>
 
-          <div className="opcr-modal-section">
-            <div className="opcr-modal-section-heading">
-              <strong>Signatories</strong>
-              <p>These fields are printed in the final OPCR form.</p>
+          {showSignatories ? (
+            <div className="opcr-modal-section">
+              <div className="opcr-modal-section-heading">
+                <strong>Signatories</strong>
+                <p>These fields are printed in the final OPCR form.</p>
+              </div>
+
+              <div className="opcr-modal-grid">
+                <label className="user-modal-field" htmlFor="prepared-by-name">
+                  <span>Prepared by Name</span>
+                  <input
+                    id="prepared-by-name"
+                    name="prepared_by_name"
+                    onChange={onChange}
+                    required
+                    value={form.prepared_by_name}
+                  />
+                </label>
+
+                <label className="user-modal-field" htmlFor="prepared-by-title">
+                  <span>Prepared by Title</span>
+                  <input
+                    id="prepared-by-title"
+                    name="prepared_by_title"
+                    onChange={onChange}
+                    required
+                    value={form.prepared_by_title}
+                  />
+                </label>
+
+                <label className="user-modal-field" htmlFor="reviewed-by-name">
+                  <span>Reviewed by Name</span>
+                  <input
+                    id="reviewed-by-name"
+                    name="reviewed_by_name"
+                    onChange={onChange}
+                    value={form.reviewed_by_name}
+                  />
+                </label>
+
+                <label className="user-modal-field" htmlFor="reviewed-by-title">
+                  <span>Reviewed by Title</span>
+                  <input
+                    id="reviewed-by-title"
+                    name="reviewed_by_title"
+                    onChange={onChange}
+                    value={form.reviewed_by_title}
+                  />
+                </label>
+
+                <label className="user-modal-field" htmlFor="approved-by-name">
+                  <span>Approved by Name</span>
+                  <input
+                    id="approved-by-name"
+                    name="approved_by_name"
+                    onChange={onChange}
+                    value={form.approved_by_name}
+                  />
+                </label>
+
+                <label className="user-modal-field" htmlFor="approved-by-title">
+                  <span>Approved by Title</span>
+                  <input
+                    id="approved-by-title"
+                    name="approved_by_title"
+                    onChange={onChange}
+                    value={form.approved_by_title}
+                  />
+                </label>
+              </div>
             </div>
-
-            <div className="opcr-modal-grid">
-              <label className="user-modal-field" htmlFor="prepared-by-name">
-                <span>Prepared by Name</span>
-                <input
-                  id="prepared-by-name"
-                  name="prepared_by_name"
-                  onChange={onChange}
-                  required
-                  value={form.prepared_by_name}
-                />
-              </label>
-
-              <label className="user-modal-field" htmlFor="prepared-by-title">
-                <span>Prepared by Title</span>
-                <input
-                  id="prepared-by-title"
-                  name="prepared_by_title"
-                  onChange={onChange}
-                  required
-                  value={form.prepared_by_title}
-                />
-              </label>
-
-              <label className="user-modal-field" htmlFor="reviewed-by-name">
-                <span>Reviewed by Name</span>
-                <input
-                  id="reviewed-by-name"
-                  name="reviewed_by_name"
-                  onChange={onChange}
-                  value={form.reviewed_by_name}
-                />
-              </label>
-
-              <label className="user-modal-field" htmlFor="reviewed-by-title">
-                <span>Reviewed by Title</span>
-                <input
-                  id="reviewed-by-title"
-                  name="reviewed_by_title"
-                  onChange={onChange}
-                  value={form.reviewed_by_title}
-                />
-              </label>
-
-              <label className="user-modal-field" htmlFor="approved-by-name">
-                <span>Approved by Name</span>
-                <input
-                  id="approved-by-name"
-                  name="approved_by_name"
-                  onChange={onChange}
-                  value={form.approved_by_name}
-                />
-              </label>
-
-              <label className="user-modal-field" htmlFor="approved-by-title">
-                <span>Approved by Title</span>
-                <input
-                  id="approved-by-title"
-                  name="approved_by_title"
-                  onChange={onChange}
-                  value={form.approved_by_title}
-                />
-              </label>
-            </div>
-          </div>
+          ) : null}
 
           <div className="user-modal-actions">
             <button className="user-modal-secondary" onClick={onClose} type="button">
@@ -389,12 +393,11 @@ function ItemModal({
             </label>
 
             <label className="user-modal-field opcr-modal-grid-wide" htmlFor="opcr-actual-accomplishment">
-              <span>Actual Accomplishment</span>
+              <span>Actual Accomplishment (Optional)</span>
               <textarea
                 id="opcr-actual-accomplishment"
                 name="actual_accomplishment"
                 onChange={onChange}
-                required
                 rows={4}
                 value={form.actual_accomplishment}
               />
@@ -496,6 +499,23 @@ export default function OPCRPage({ user }) {
   const activeRecord =
     records.find((record) => Number(record.id) === Number(selectedRecordId)) || null;
   const activeRecordPermissions = activeRecord?.permissions || {};
+  const activeItemCount = activeRecord?.metrics?.item_count || 0;
+  const canReviewRecord = Boolean(activeRecordPermissions.can_review);
+  const canApproveRecord = Boolean(activeRecordPermissions.can_approve);
+  const reviewActionDisabled = isSaving || !canReviewRecord || activeItemCount === 0;
+  const approveActionDisabled = isSaving || !canApproveRecord;
+  const reviewActionTitle = canReviewRecord
+    ? activeItemCount === 0
+      ? 'Add at least one encoded item before reviewing the OPCR.'
+      : 'Mark Reviewed'
+    : sessionUserRole === 'Admin'
+      ? 'Review is only available for OPCR records that are still in draft or submitted.'
+      : 'Only an admin can review a draft or submitted OPCR record.';
+  const approveActionTitle = canApproveRecord
+    ? 'Approve OPCR'
+    : sessionUserRole === 'Admin'
+      ? 'Approval becomes available after the OPCR is reviewed.'
+      : 'Only an admin can approve a reviewed OPCR record.';
   const itemAveragePreview = computeDraftAverage(itemForm);
   const activeOwnerName =
     activeRecord?.owner?.full_name || activeRecord?.owner?.name || 'Record owner';
@@ -672,8 +692,22 @@ export default function OPCRPage({ user }) {
       setPageNotice(response.message || 'OPCR record saved successfully.');
       setIsRecordModalOpen(false);
       setEditingRecordId(null);
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'success',
+        text: response.message || 'OPCR record saved successfully.',
+        title: editingRecordId ? 'OPCR record updated' : 'OPCR record created',
+      });
     } catch (error) {
-      setPageError(error.response?.data?.message || 'Unable to save the OPCR record.');
+      const errorMessage =
+        error.response?.data?.message || 'Unable to save the OPCR record.';
+      setPageError(errorMessage);
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'error',
+        text: errorMessage,
+        title: 'Save failed',
+      });
     } finally {
       setIsSaving(false);
     }
@@ -700,8 +734,22 @@ export default function OPCRPage({ user }) {
       setPageNotice(response.message || 'OPCR item saved successfully.');
       setIsItemModalOpen(false);
       setEditingItemId(null);
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'success',
+        text: response.message || 'OPCR item saved successfully.',
+        title: editingItemId ? 'OPCR item updated' : 'OPCR item created',
+      });
     } catch (error) {
-      setPageError(error.response?.data?.message || 'Unable to save the OPCR item.');
+      const errorMessage =
+        error.response?.data?.message || 'Unable to save the OPCR item.';
+      setPageError(errorMessage);
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'error',
+        text: errorMessage,
+        title: 'Save failed',
+      });
     } finally {
       setIsSaving(false);
     }
@@ -756,6 +804,37 @@ export default function OPCRPage({ user }) {
       return;
     }
 
+    const actionConfig = STATUS_ACTION_CONFIG[status];
+    if (!actionConfig) {
+      return;
+    }
+
+    if (status === 'reviewed' && activeItemCount === 0) {
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'warning',
+        text: 'Add at least one encoded OPCR item before reviewing the record.',
+        title: 'Nothing to review yet',
+      });
+      return;
+    }
+
+    const confirmation = await Swal.fire({
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#dc2626',
+      confirmButtonText: actionConfig.confirmButtonText,
+      focusCancel: true,
+      icon: status === 'approved' ? 'warning' : 'question',
+      reverseButtons: true,
+      showCancelButton: true,
+      text: actionConfig.confirmText,
+      title: actionConfig.confirmTitle,
+    });
+
+    if (!confirmation.isConfirmed) {
+      return;
+    }
+
     setIsSaving(true);
     setPageError('');
     setPageNotice('');
@@ -764,8 +843,21 @@ export default function OPCRPage({ user }) {
       const response = await updateOpcrStatus(activeRecord.id, status);
       upsertRecord(response.record, false);
       setPageNotice(response.message || 'OPCR status updated successfully.');
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'success',
+        text: response.message || actionConfig.successText,
+        title: actionConfig.successTitle,
+      });
     } catch (error) {
-      setPageError(error.response?.data?.message || 'Unable to update the OPCR status.');
+      const errorMessage = error.response?.data?.message || 'Unable to update the OPCR status.';
+      setPageError(errorMessage);
+      await Swal.fire({
+        confirmButtonColor: '#dc2626',
+        icon: 'error',
+        text: errorMessage,
+        title: 'Status update failed',
+      });
     } finally {
       setIsSaving(false);
     }
@@ -916,100 +1008,7 @@ export default function OPCRPage({ user }) {
           </div>
 
           {activeTab === 'encoding' ? (
-            <div className="opcr-workspace-grid">
-              <section className="opcr-panel">
-                <div className="opcr-panel-header">
-                  <div>
-                    <h3>Record Details</h3>
-                    <p>Office, period, status flow, and signatories used in the final OPCR.</p>
-                  </div>
-
-                  <div className="opcr-panel-actions">
-                    {activeRecordPermissions.can_submit ? (
-                      <button
-                        className="user-management-add"
-                        disabled={isSaving || (activeRecord.metrics?.item_count || 0) === 0}
-                        onClick={() => void handleStatusChange('submitted')}
-                        type="button"
-                      >
-                        Submit Draft
-                      </button>
-                    ) : null}
-
-                    {activeRecordPermissions.can_review ? (
-                      <button
-                        className="user-management-add"
-                        disabled={isSaving}
-                        onClick={() => void handleStatusChange('reviewed')}
-                        type="button"
-                      >
-                        Mark Reviewed
-                      </button>
-                    ) : null}
-
-                    {activeRecordPermissions.can_approve ? (
-                      <button
-                        className="user-management-add"
-                        disabled={isSaving}
-                        onClick={() => void handleStatusChange('approved')}
-                        type="button"
-                      >
-                        Approve OPCR
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="opcr-detail-grid">
-                  <div className="opcr-detail-item">
-                    <span>Office</span>
-                    <strong>{activeRecord.office_name}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Fiscal Year</span>
-                    <strong>{activeRecord.fiscal_year}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Period</span>
-                    <strong>{activeRecord.period_label}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Status</span>
-                    <strong>{activeRecord.status_label}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Submitted</span>
-                    <strong>{formatDisplayDate(activeRecord.submitted_at)}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Reviewed</span>
-                    <strong>{formatDisplayDate(activeRecord.reviewed_at)}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Approved</span>
-                    <strong>{formatDisplayDate(activeRecord.approved_at)}</strong>
-                  </div>
-                  <div className="opcr-detail-item">
-                    <span>Updated</span>
-                    <strong>{formatDisplayDate(activeRecord.updated_at)}</strong>
-                  </div>
-                </div>
-
-                <div className="opcr-signatory-grid">
-                  {[
-                    ['Prepared By', activeRecord.signatories?.prepared_by],
-                    ['Reviewed By', activeRecord.signatories?.reviewed_by],
-                    ['Approved By', activeRecord.signatories?.approved_by],
-                  ].map(([label, signatory]) => (
-                    <article className="opcr-signatory-preview" key={label}>
-                      <span>{label}</span>
-                      <strong>{signatory?.name || 'Not set'}</strong>
-                      <p>{signatory?.title || 'No title assigned'}</p>
-                    </article>
-                  ))}
-                </div>
-              </section>
-
+            <>
               <section className="opcr-panel">
                 <div className="opcr-panel-header">
                   <div>
@@ -1017,11 +1016,35 @@ export default function OPCRPage({ user }) {
                     <p>Rows are saved individually and grouped by program in the final OPCR output.</p>
                   </div>
 
-                  {activeRecordPermissions.can_edit ? (
-                    <button className="user-management-add" onClick={openCreateItemModal} type="button">
-                      Add Item
+                  <div className="opcr-panel-actions">
+                    <button
+                      className="opcr-inline-button opcr-status-action-button is-review"
+                      disabled={reviewActionDisabled}
+                      onClick={() => void handleStatusChange('reviewed')}
+                      title={reviewActionTitle}
+                      type="button"
+                    >
+                      <ShieldCheck size={15} strokeWidth={2.2} />
+                      <span>Review</span>
                     </button>
-                  ) : null}
+
+                    <button
+                      className="opcr-inline-button opcr-status-action-button is-approve"
+                      disabled={approveActionDisabled}
+                      onClick={() => void handleStatusChange('approved')}
+                      title={approveActionTitle}
+                      type="button"
+                    >
+                      <CheckCircle2 size={15} strokeWidth={2.2} />
+                      <span>Approve</span>
+                    </button>
+
+                    {activeRecordPermissions.can_edit ? (
+                      <button className="user-management-add" onClick={openCreateItemModal} type="button">
+                        Add Item
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="opcr-table-wrap">
@@ -1098,7 +1121,7 @@ export default function OPCRPage({ user }) {
                   </table>
                 </div>
               </section>
-            </div>
+            </>
           ) : (
             <section className="opcr-panel">
               <div className="opcr-panel-header">
@@ -1133,6 +1156,7 @@ export default function OPCRPage({ user }) {
         onChange={handleRecordFormChange}
         onClose={() => setIsRecordModalOpen(false)}
         onSubmit={handleRecordSubmit}
+        showSignatories={Boolean(editingRecordId)}
         title={editingRecordId ? 'Edit OPCR Record' : 'Create OPCR Record'}
       />
 

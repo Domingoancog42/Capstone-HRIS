@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Calendar, Search } from 'lucide-react';
 import { api } from '../../../services/api';
 
-const LEAVE_TYPE_FILTERS = ['All', 'Vacation Leave', 'Sick Leave', 'Special Leave'];
+const LEAVE_TYPE_FILTERS = ['All', 'Vacation Leave', 'Sick Leave', 'Special Leave', 'Others'];
 
 function formatDate(value) {
   if (!value) {
@@ -116,6 +116,7 @@ export default function MyLeaveBalance({ user }) {
   const vacationBalance = balances.find((b) => b.leave_type === 'Vacation Leave');
   const sickBalance = balances.find((b) => b.leave_type === 'Sick Leave');
   const specialBalance = balances.find((b) => b.leave_type === 'Special Leave');
+  const otherBalance = balances.find((b) => b.leave_type === 'Others');
 
   const getRemaining = (balance) => {
     if (!balance) {
@@ -228,6 +229,18 @@ export default function MyLeaveBalance({ user }) {
               : 'No balance set'
           }
           tone={getTone(specialBalance)}
+        />
+
+        <BalanceCard
+          credits={getRemaining(otherBalance)}
+          icon={<BookOpen size={22} strokeWidth={1.8} />}
+          label="Others"
+          sublabel={
+            otherBalance
+              ? `${Number(otherBalance.total_credits).toFixed(2)} total · ${Number(otherBalance.used_credits).toFixed(2)} used`
+              : 'No balance set'
+          }
+          tone={getTone(otherBalance)}
         />
       </div>
 

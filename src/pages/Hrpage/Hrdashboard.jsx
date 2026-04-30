@@ -44,6 +44,7 @@ import DTRPage from '../Modules/dtr/DTRPage';
 import {
   getActiveSidebarLabel,
   getBreadcrumbItems,
+  getSidebarPresentationOverride,
 } from '../../utils/sidebarNavigation';
 import {
   canAccessModule,
@@ -149,6 +150,10 @@ export default function HrDashboard({ onLogout, onUserUpdate, user }) {
   const { closeMobileSidebar, handleMenuToggle, isCollapsed, isMobileOpen } =
     useDashboardSidebar();
   const activeSection = getActiveSidebarLabel(resolvedSidebarItems, location.pathname);
+  const sidebarPresentationOverride = getSidebarPresentationOverride(
+    location.pathname,
+    location.search,
+  );
   const {
     handleSidebarSelect,
     isNavigationLoading,
@@ -157,17 +162,28 @@ export default function HrDashboard({ onLogout, onUserUpdate, user }) {
     navigate,
     pathname: location.pathname,
   });
-  const sidebarActiveItem = pendingItem?.label ?? activeSection;
+  const sidebarActiveItem =
+    pendingItem?.label ?? sidebarPresentationOverride?.label ?? activeSection;
   const isEmployeeManagementRoute = location.pathname.startsWith('/hrpage/employeemanagement');
   const isDashboardRoute = activeSection === 'Dashboard';
   const ActiveFeaturePage = hrFeaturePages[activeSection] ?? null;
   const currentModuleKey = getModuleKeyForPath(location.pathname, user?.role);
   const hasCurrentModuleAccess = canAccessModule(permissionMap, currentModuleKey);
   const currentModuleLabel = getModuleDisplayName(currentModuleKey ?? 'this module');
-  const breadcrumbs = getBreadcrumbItems(resolvedSidebarItems, location.pathname, {
+  const baseBreadcrumbs = getBreadcrumbItems(resolvedSidebarItems, location.pathname, {
     homeLabel: 'Dashboard',
     homePath: '/hrpage/dashboard',
   });
+  const breadcrumbs =
+    sidebarPresentationOverride && baseBreadcrumbs.length > 0
+      ? [
+          ...baseBreadcrumbs.slice(0, -1),
+          {
+            label: sidebarPresentationOverride.label,
+            path: sidebarPresentationOverride.path,
+          },
+        ]
+      : baseBreadcrumbs;
 
   return (
     <main className="dashboard-shell">
@@ -194,7 +210,7 @@ export default function HrDashboard({ onLogout, onUserUpdate, user }) {
                   ? 'HR Head Dashboard'
                   : isEmployeeManagementRoute
                     ? 'Employee Management'
-                    : activeSection
+                    : sidebarPresentationOverride?.label ?? activeSection
               }
               user={user}
             />

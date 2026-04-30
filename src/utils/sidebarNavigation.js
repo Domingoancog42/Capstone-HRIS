@@ -50,6 +50,34 @@ export function getActiveSidebarLabel(items, pathname) {
   return matchingItem?.label ?? items[0]?.label ?? '';
 }
 
+export function getSidebarPresentationOverride(pathname, search = '') {
+  if (!pathname) {
+    return null;
+  }
+
+  const searchParams = new URLSearchParams(search);
+
+  if (searchParams.get('source') !== 'generate' || searchParams.get('view') !== 'sheet') {
+    return null;
+  }
+
+  if (pathname === '/dashboard/payroll-history') {
+    return {
+      label: 'Create Payroll',
+      path: '/dashboard/payroll',
+    };
+  }
+
+  if (pathname === '/hrpage/payroll-history') {
+    return {
+      label: 'Generate Payroll',
+      path: '/hrpage/payroll',
+    };
+  }
+
+  return null;
+}
+
 export function navigateToSidebarItem(navigate, pathname, item) {
   if (!item?.path || item.path === pathname) {
     return;
