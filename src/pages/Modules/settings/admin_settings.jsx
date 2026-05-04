@@ -105,13 +105,6 @@ const settingsCards = [
     path: '/dashboard/settings/leave-types',
     title: 'Leave Types',
   },
-  {
-    description:
-      'Review the deduction labels recognized across attendance summaries, payroll, and deduction reporting.',
-    items: ['Late, undertime, and absent attendance deductions', 'Statutory, loan, and other payroll deductions'],
-    path: '/dashboard/settings/deductions',
-    title: 'Deductions',
-  },
 ];
 
 const relocatedSettingsCardPaths = new Set([
@@ -174,37 +167,6 @@ function SettingsBackButton() {
     </button>
   );
 }
-
-const deductionReferenceRows = [
-  { category: 'Fixed', group: 'Attendance', name: 'Late' },
-  { category: 'Fixed', group: 'Attendance', name: 'Undertime' },
-  { category: 'Fixed', group: 'Attendance', name: 'Absent' },
-  { category: 'Percent', group: 'Statutory', name: 'GSIS' },
-  { category: 'Percent', group: 'Statutory', name: 'PAG-IBIG' },
-  { category: 'Fixed', group: 'Statutory', name: 'PAG-IBIG MP2' },
-  { category: 'Percent', group: 'Statutory', name: 'PhilHealth' },
-  { category: 'Percent', group: 'Statutory', name: 'W-Tax' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Conso Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Policy Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Emergency Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS OUL (1)' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS OUL (2)' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS OUL Loan (1)' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS OUL Loan (2)' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Housing Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Educational Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS Compute Loan' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS MPL' },
-  { category: 'Fixed', group: 'GSIS Loans', name: 'GSIS GFAL' },
-  { category: 'Fixed', group: 'PAG-IBIG Loans', name: 'PAG-IBIG Housing Loan' },
-  { category: 'Fixed', group: 'PAG-IBIG Loans', name: 'PAG-IBIG MPL' },
-  { category: 'Fixed', group: 'Other', name: 'LBP Salary Loan' },
-  { category: 'Fixed', group: 'Other', name: 'COLA Disallowance' },
-  { category: 'Fixed', group: 'Other', name: 'Praise Disallowance' },
-  { category: 'Fixed', group: 'Other', name: 'ENP Mowel' },
-  { category: 'Fixed', group: 'Other', name: 'UCPB Salary Loan' },
-  { category: 'Fixed', group: 'Other', name: 'MGBEA - 10' },
-];
 
 const authSecurityFields = [
   {
@@ -671,10 +633,6 @@ export default function AdminSettingsPage() {
     return <LeaveTypeSettingsSection />;
   }
 
-  if (location.pathname.startsWith('/dashboard/settings/deductions')) {
-    return <DeductionSettingsSection />;
-  }
-
   if (location.pathname.startsWith('/dashboard/settings/security')) {
     return <SecuritySettingsSection />;
   }
@@ -738,56 +696,6 @@ export default function AdminSettingsPage() {
         })}
       </div>
     </>
-  );
-}
-
-function DeductionSettingsSection() {
-  const navigate = useNavigate();
-
-  return (
-    <section className="settings-detail-page">
-      <div className="dashboard-section-header">
-        <div>
-          <p className="dashboard-section-kicker">Settings</p>
-          <h2>Deductions</h2>
-        </div>
-        <p className="dashboard-section-copy">
-          Review the deduction labels currently recognized across attendance and payroll
-          workflows.
-        </p>
-      </div>
-
-      <div className="settings-detail-toolbar">
-        <button
-          className="settings-card-action"
-          onClick={() => navigate('/dashboard/settings')}
-          type="button"
-        >
-          <ArrowLeft size={16} strokeWidth={2.2} />
-          <span>Back to Settings</span>
-        </button>
-      </div>
-
-      <section className="settings-data-card settings-security-page-card">
-        <div className="settings-data-table">
-          <div className="settings-data-row settings-data-row-deduction settings-data-row-head">
-            <span>No.</span>
-            <span>Deduction</span>
-            <span>Group</span>
-            <span>Category</span>
-          </div>
-
-          {deductionReferenceRows.map((item, index) => (
-            <div className="settings-data-row settings-data-row-deduction" key={item.name}>
-              <span>{index + 1}</span>
-              <span>{item.name}</span>
-              <span>{item.group}</span>
-              <span>{item.category}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </section>
   );
 }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import Swal from 'sweetalert2';
 import HistoryTable from '../../../components/UI/HistoryTable';
 import Modal from '../../../components/UI/Modal';
 import Table from '../../../components/UI/Table';
@@ -72,6 +73,29 @@ function formatDisplayDate(value) {
     month: 'long',
     year: 'numeric',
   }).format(parsedDate);
+}
+
+function getTodayDateInputValue() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function isBeforeDate(value, minimumDate) {
+  return Boolean(value && minimumDate && value < minimumDate);
+}
+
+async function showTravelDateValidationAlert() {
+  await Swal.fire({
+    confirmButtonColor: '#2563eb',
+    confirmButtonText: 'Got it',
+    icon: 'warning',
+    text: 'Start date and end date cannot be earlier than today.',
+    title: 'Invalid travel dates',
+  });
 }
 
 function calculateTravelDays(startDate, endDate) {
@@ -346,6 +370,7 @@ export default function TravelOrdersPage({ forceSelfService = false, user }) {
     (employee) => employee.employeeSelection === travelOrderForm.employeeSelection,
   );
   const isEditingTravelOrder = editingTravelOrder !== null;
+  const minimumTravelDate = getTodayDateInputValue();
   const plannedTravelDays = calculateTravelDays(
     travelOrderForm.startDate,
     travelOrderForm.endDate,
@@ -553,6 +578,15 @@ export default function TravelOrdersPage({ forceSelfService = false, user }) {
       !travelOrderForm.endDate
     ) {
       setCreateError('Please complete the employee, destination, and travel dates.');
+      return;
+    }
+
+    if (
+      isBeforeDate(travelOrderForm.startDate, minimumTravelDate) ||
+      isBeforeDate(travelOrderForm.endDate, minimumTravelDate)
+    ) {
+      setCreateError('');
+      await showTravelDateValidationAlert();
       return;
     }
 

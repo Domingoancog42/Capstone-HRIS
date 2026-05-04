@@ -175,6 +175,9 @@ function buildFormHTML(request, balances, signatories = {}) {
   const salaryDisplay = formatSalaryDisplay(request.basic_salary, request.salary_rate);
   const filingDate = formatDateForForm(request.created_at?.slice(0, 10) || '');
   const leaveType = request.leave_type || '';
+  const isLeaveMonetization =
+    isMatchingLeaveType(leaveType, 'Leave Monetization') ||
+    normalizeLeaveType(leaveType).includes('monetization');
   const requestedDays = request.requested_days || 0;
   const startDate = formatDateForForm(request.start_date);
   const endDate = formatDateForForm(request.end_date);
@@ -193,17 +196,23 @@ function buildFormHTML(request, balances, signatories = {}) {
   const isApproved = status === 2;
   const isAwaitingRegionalDirector = status === 5;
   const isRejected = status === 3;
-  const requestBalanceType = resolveDeductibleBalanceType(leaveType);
+  const requestBalanceType = isLeaveMonetization
+    ? 'Vacation Leave'
+    : resolveDeductibleBalanceType(leaveType);
   const isDeductibleBalanceType = requestBalanceType !== '';
-  const deductedDaysForRequest = getDeductedDaysForRequest(
-    request,
-    isDeductibleBalanceType,
-    requestedDays,
-  );
-  const displayedCreditTypes = [
-    { label: 'Vacation Leave', leaveType: 'Vacation Leave' },
-    { label: 'Sick Leave', leaveType: 'Sick Leave' },
-  ];
+  const deductedDaysForRequest = isLeaveMonetization
+    ? Number(requestedDays) || 0
+    : getDeductedDaysForRequest(
+        request,
+        isDeductibleBalanceType,
+        requestedDays,
+      );
+  const displayedCreditTypes = isLeaveMonetization
+    ? [{ label: 'Applied Leave Credits', leaveType: 'Vacation Leave' }]
+    : [
+        { label: 'Vacation Leave', leaveType: 'Vacation Leave' },
+        { label: 'Sick Leave', leaveType: 'Sick Leave' },
+      ];
 
   if (
     requestBalanceType &&
@@ -218,7 +227,9 @@ function buildFormHTML(request, balances, signatories = {}) {
   const certificationCredits = displayedCreditTypes.map(({ label, leaveType: balanceType }) => {
     const balance = getLeaveBalance(balances, balanceType);
     const currentRemaining = getCurrentRemainingCredits(balance);
-    const appliesToRequest = requestBalanceType
+    const appliesToRequest = isLeaveMonetization
+      ? label === 'Applied Leave Credits'
+      : requestBalanceType
       ? isMatchingLeaveType(balanceType, requestBalanceType)
       : false;
     const lessThisApp = appliesToRequest ? deductedDaysForRequest : 0;
@@ -286,6 +297,7 @@ function buildFormHTML(request, balances, signatories = {}) {
   const othersValue = LEAVE_TYPE_CHECKBOXES.some((type) => isMatchingLeaveType(type, leaveType))
     ? ''
     : leaveType;
+  const monetizationPurposeIcon = isLeaveMonetization ? 'â˜‘' : 'â˜';
   const certificationHeaderCells = certificationCredits
     .map(({ label }) => `<th>${escapeHtml(label)}</th>`)
     .join('');
@@ -515,7 +527,7 @@ function buildFormHTML(request, balances, signatories = {}) {
 
                 <p class="sub-label">Other purpose:</p>
                 <ul class="checklist">
-                    <li><span class="cb">☐</span> Monetization of Leave Credits</li>
+                    <li><span class="cb ${isLeaveMonetization ? 'checked' : ''}">${monetizationPurposeIcon}</span> Monetization of Leave Credits</li>
                     <li><span class="cb">☐</span> Terminal Leave</li>
                 </ul>
             </div>

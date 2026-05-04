@@ -587,7 +587,7 @@ function buildFormHTML(request, signatories = {}) {
       </div>
       <div style="margin-top:6px;">
         <div class="action-col-label">Number of Hours Earned</div>
-        <div class="detail-field left" style="width:80px;">-</div>
+        <div class="detail-field left" style="width:80px;">${isApproved ? hoursApplied || '0' : '-'}</div>
       </div>
     </div>
     <div>

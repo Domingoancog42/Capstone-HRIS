@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { api } from '../../../services/api';
 
 export default function ForceChangePassword({ user, onPasswordChanged, onCancel }) {
@@ -13,6 +13,10 @@ export default function ForceChangePassword({ user, onPasswordChanged, onCancel 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const logoImage = `${process.env.PUBLIC_URL}/MGB-logo.png`;
+  const backgroundImage = `${process.env.PUBLIC_URL}/Background.jpg`;
+  const backgroundStyle = {
+    backgroundImage: `url(${backgroundImage})`,
+  };
 
   const hasLowercase = /[a-z]/.test(newPassword);
   const hasUppercase = /[A-Z]/.test(newPassword);
@@ -77,183 +81,155 @@ export default function ForceChangePassword({ user, onPasswordChanged, onCancel 
   };
 
   return (
-    <main className="auth-shell login-design login-design--force-password">
-      <section className="login-design__showcase">
-        <div aria-hidden="true" className="login-design__organic login-design__organic--canopy" />
-        <div aria-hidden="true" className="login-design__organic login-design__organic--leaf" />
-        <div aria-hidden="true" className="login-design__organic login-design__organic--seed" />
-        <div aria-hidden="true" className="login-design__landscape login-design__landscape--far" />
-        <div aria-hidden="true" className="login-design__landscape login-design__landscape--mid" />
-        <div aria-hidden="true" className="login-design__landscape login-design__landscape--front" />
+    <main className="auth-shell login-template">
+      <div aria-hidden="true" className="login-template__background" style={backgroundStyle} />
+      <div aria-hidden="true" className="login-template__backdrop" />
+      <section className="login-template__stage">
+        <div className="login-template__panel">
+          <div className="login-template__brand">
+            <div className="login-template__panel-seal">
+              <img alt="MGB logo" className="login-template__panel-logo" src={logoImage} />
+            </div>
 
-        <div className="login-design__showcase-content">
-          <div className="login-design__seal-wrap">
-            <div className="login-design__seal-ring">
-              <img alt="MGB logo" className="login-design__seal" src={logoImage} />
+            <div className="login-template__brand-copy">
+              <p className="login-template__brand-kicker">Mines and Geosciences Bureau</p>
+              <h1>Human Resources Information System</h1>
+              <p>DENR Region X, Macabalan, Cagayan de Oro City</p>
             </div>
           </div>
 
-          <div className="login-design__showcase-copy">
-            <h1>Mines and Geosciences Bureau</h1>
-            <p className="login-design__showcase-subtitle">Human Resources Information System</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="login-design__form-stage">
-        <div className="login-design__form-shell">
-          <div className="login-design__brand">
-            <div className="login-design__brand-mark">
-              <img alt="MGB logo" className="login-design__brand-logo" src={logoImage} />
-            </div>
-
-            <div className="login-design__brand-copy">
-              <p className="login-design__brand-title">Mines and Geosciences Bureau</p>
-              <p className="login-design__brand-subtitle">Human Resources Information System</p>
-            </div>
-          </div>
-
-          <div className="login-design__card login-design__card--force-password">
-            <div className="login-design__card-header login-design__card-header--force-password">
-              <div className="force-pw-icon-shell login-design__force-icon-shell">
-                <ShieldCheck size={28} strokeWidth={1.9} />
+          <form className="auth-form login-template__form" onSubmit={handleSubmit}>
+            <div className="login-template__force-header">
+              <div className="login-template__force-icon-shell">
+                <ShieldCheck size={22} strokeWidth={1.9} />
               </div>
-              <h2>Change Your Password</h2>
-              <p>For security purposes, you must change your password before accessing the dashboard.</p>
+              <h2 className="login-template__force-title">Change Your Password</h2>
+              <p className="login-template__force-subtitle">
+                For security purposes, you must change your password before accessing the dashboard.
+              </p>
             </div>
 
-            <form className="auth-form login-design__form" onSubmit={handleSubmit}>
-              <label
-                className={`auth-field login-design__field${currentPassword ? ' is-filled' : ''}`}
-                htmlFor="current-password"
-              >
-                <span><span className="login-design__required">*</span>Current Password</span>
-                <div className="auth-password-row login-design__input-row">
-                  <input
-                    autoComplete="current-password"
-                    id="current-password"
-                    onChange={(e) => {
-                      setCurrentPassword(e.target.value);
-                      setError('');
-                    }}
-                    placeholder="Enter your temporary password"
-                    required
-                    type={showCurrentPassword ? 'text' : 'password'}
-                    value={currentPassword}
-                  />
+            <label
+              className={`auth-field login-template__field${currentPassword ? ' is-filled' : ''}`}
+              htmlFor="current-password"
+            >
+              <span><span className="login-template__required">*</span>Current Password</span>
+              <div className="auth-password-row login-template__password-row">
+                <input
+                  autoComplete="current-password"
+                  id="current-password"
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    setError('');
+                  }}
+                  placeholder="Enter your temporary password"
+                  required
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  value={currentPassword}
+                />
 
-                  <div className="login-design__password-tools">
-                    <Lock className="login-design__input-icon login-design__input-icon--soft" size={16} strokeWidth={2.2} />
-                    <button
-                      aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
-                      className="auth-password-toggle login-design__password-toggle"
-                      onClick={() => setShowCurrentPassword((value) => !value)}
-                      type="button"
-                    >
-                      {showCurrentPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
-                    </button>
-                  </div>
-                </div>
-              </label>
+                <button
+                  aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                  className="auth-password-toggle login-template__password-toggle"
+                  onClick={() => setShowCurrentPassword((value) => !value)}
+                  type="button"
+                >
+                  {showCurrentPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
+                </button>
+              </div>
+            </label>
 
-              <label
-                className={`auth-field login-design__field${newPassword ? ' is-filled' : ''}`}
-                htmlFor="new-password"
-              >
-                <span><span className="login-design__required">*</span>New Password</span>
-                <div className="auth-password-row login-design__input-row">
-                  <input
-                    autoComplete="new-password"
-                    id="new-password"
-                    onChange={(e) => {
-                      setNewPassword(e.target.value);
-                      setError('');
-                    }}
-                    placeholder="Enter your new password"
-                    required
-                    type={showNewPassword ? 'text' : 'password'}
-                    value={newPassword}
-                  />
+            <label
+              className={`auth-field login-template__field${newPassword ? ' is-filled' : ''}`}
+              htmlFor="new-password"
+            >
+              <span><span className="login-template__required">*</span>New Password</span>
+              <div className="auth-password-row login-template__password-row">
+                <input
+                  autoComplete="new-password"
+                  id="new-password"
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    setError('');
+                  }}
+                  placeholder="Enter your new password"
+                  required
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={newPassword}
+                />
 
-                  <div className="login-design__password-tools">
-                    <Lock className="login-design__input-icon login-design__input-icon--soft" size={16} strokeWidth={2.2} />
-                    <button
-                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
-                      className="auth-password-toggle login-design__password-toggle"
-                      onClick={() => setShowNewPassword((value) => !value)}
-                      type="button"
-                    >
-                      {showNewPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
-                    </button>
-                  </div>
-                </div>
-              </label>
+                <button
+                  aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                  className="auth-password-toggle login-template__password-toggle"
+                  onClick={() => setShowNewPassword((value) => !value)}
+                  type="button"
+                >
+                  {showNewPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
+                </button>
+              </div>
+            </label>
 
-              <label
-                className={`auth-field login-design__field${confirmPassword ? ' is-filled' : ''}`}
-                htmlFor="confirm-password"
-              >
-                <span><span className="login-design__required">*</span>Confirm New Password</span>
-                <div className="auth-password-row login-design__input-row">
-                  <input
-                    autoComplete="new-password"
-                    id="confirm-password"
-                    onChange={(e) => {
-                      setConfirmPassword(e.target.value);
-                      setError('');
-                    }}
-                    placeholder="Re-enter your new password"
-                    required
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    value={confirmPassword}
-                  />
+            <label
+              className={`auth-field login-template__field${confirmPassword ? ' is-filled' : ''}`}
+              htmlFor="confirm-password"
+            >
+              <span><span className="login-template__required">*</span>Confirm New Password</span>
+              <div className="auth-password-row login-template__password-row">
+                <input
+                  autoComplete="new-password"
+                  id="confirm-password"
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setError('');
+                  }}
+                  placeholder="Re-enter your new password"
+                  required
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                />
 
-                  <div className="login-design__password-tools">
-                    <Lock className="login-design__input-icon login-design__input-icon--soft" size={16} strokeWidth={2.2} />
-                    <button
-                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                      className="auth-password-toggle login-design__password-toggle"
-                      onClick={() => setShowConfirmPassword((value) => !value)}
-                      type="button"
-                    >
-                      {showConfirmPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
-                    </button>
-                  </div>
-                </div>
-              </label>
+                <button
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  className="auth-password-toggle login-template__password-toggle"
+                  onClick={() => setShowConfirmPassword((value) => !value)}
+                  type="button"
+                >
+                  {showConfirmPassword ? <EyeOff size={16} strokeWidth={2.2} /> : <Eye size={16} strokeWidth={2.2} />}
+                </button>
+              </div>
+            </label>
 
-              {newPassword ? (
-                <div className="force-pw-requirements login-design__requirements">
-                  <p className="force-pw-requirements-title">Password requirements:</p>
-                  <ul className="force-pw-requirements-list">
-                    <li className={hasMinLength ? 'is-met' : ''}>At least 8 characters</li>
-                    <li className={hasLowercase ? 'is-met' : ''}>Lowercase letter (a-z)</li>
-                    <li className={hasUppercase ? 'is-met' : ''}>Uppercase letter (A-Z)</li>
-                    <li className={hasNumber ? 'is-met' : ''}>Number (0-9)</li>
-                    <li className={hasSpecial ? 'is-met' : ''}>Special character (!@#$...)</li>
-                    {confirmPassword ? (
-                      <li className={passwordsMatch ? 'is-met' : ''}>Passwords match</li>
-                    ) : null}
-                  </ul>
-                </div>
-              ) : null}
+            {newPassword ? (
+              <div className="login-template__requirements">
+                <p className="login-template__requirements-title">Password requirements:</p>
+                <ul className="login-template__requirements-list">
+                  <li className={hasMinLength ? 'is-met' : ''}>At least 8 characters</li>
+                  <li className={hasLowercase ? 'is-met' : ''}>Lowercase letter (a-z)</li>
+                  <li className={hasUppercase ? 'is-met' : ''}>Uppercase letter (A-Z)</li>
+                  <li className={hasNumber ? 'is-met' : ''}>Number (0-9)</li>
+                  <li className={hasSpecial ? 'is-met' : ''}>Special character (!@#$...)</li>
+                  {confirmPassword ? (
+                    <li className={passwordsMatch ? 'is-met' : ''}>Passwords match</li>
+                  ) : null}
+                </ul>
+              </div>
+            ) : null}
 
-              {error ? <p className="auth-error">{error}</p> : null}
+            {error ? <p className="auth-error">{error}</p> : null}
 
-              <button className="auth-submit login-design__submit" disabled={isSubmitting} type="submit">
-                {isSubmitting ? 'Changing password...' : 'Change Password & Continue'}
-              </button>
+            <button className="auth-submit login-template__submit" disabled={isSubmitting} type="submit">
+              {isSubmitting ? 'Changing password...' : 'Change Password & Continue'}
+            </button>
 
-              <button
-                className="force-pw-cancel login-design__secondary-action"
-                disabled={isSubmitting}
-                onClick={onCancel}
-                type="button"
-              >
-                Back to Login
-              </button>
-            </form>
-          </div>
+            <button
+              className="login-template__secondary-action"
+              disabled={isSubmitting}
+              onClick={onCancel}
+              type="button"
+            >
+              Back to Login
+            </button>
+          </form>
         </div>
       </section>
     </main>

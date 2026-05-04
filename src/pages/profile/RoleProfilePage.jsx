@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Building2,
+  Camera,
+  FileText,
   KeyRound,
   PenLine,
   Save,
@@ -17,12 +19,14 @@ import {
   updateMyProfile,
   updateMyServiceRecord,
 } from '../../services/profileService';
+import { buildApiUrl } from '../../services/api';
 import { getDashboardPathForRole, getProfilePathForRole } from '../../utils/roles';
 import { isPasswordPolicySatisfied } from '../../utils/passwordPolicy';
 
 const PHONE_MAX_LENGTH = 11;
 const DIGIT_ONLY_PROFILE_FIELDS = new Set(['contactNumber', 'emergencyContactNumber']);
 const SIGNATURE_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const PROFILE_IMAGE_FILE_TYPES = SIGNATURE_FILE_TYPES;
 const FILE_MAX_BYTES = 5_242_880;
 
 function buildProfileForm(profile = {}) {
@@ -37,6 +41,7 @@ function buildProfileForm(profile = {}) {
     educationCourse: profile.educationCourse || '',
     email: profile.email || '',
     eSignatureUrl: profile.eSignatureUrl || '',
+    employeeRecordId: profile.employeeRecordId || '',
     emergencyContactAddress: profile.emergencyContactAddress || '',
     emergencyContactName: profile.emergencyContactName || '',
     emergencyContactNumber: profile.emergencyContactNumber || '',
@@ -173,6 +178,7 @@ export default function RoleProfilePage({
   const [savedProfile, setSavedProfile] = useState(null);
   const [draftSignature, setDraftSignature] = useState('');
   const onUserUpdateRef = useRef(onUserUpdate);
+  const profileImageInputRef = useRef(null);
   const signatureInputRef = useRef(null);
   const signaturePadRef = useRef(null);
   const visibleImageUrl = profileForm.profileImageUrl;
@@ -292,6 +298,73 @@ export default function RoleProfilePage({
     setIsResetPasswordOpen(false);
     setSaveError('');
     setSuccessMessage('');
+  };
+
+  const handlePersonalDataSheetOpen = async () => {
+    const employeeRecordId = String(profileForm.employeeRecordId || '').trim();
+
+    if (!employeeRecordId) {
+      await Swal.fire({
+        confirmButtonText: 'OK',
+        icon: 'warning',
+        text: 'A linked employee record is required before a Personal Data Sheet can be opened.',
+        title: 'Employee Record Required',
+      });
+      return;
+    }
+
+    window.open(
+      buildApiUrl(`pds.php?employee_id=${encodeURIComponent(employeeRecordId)}&format=pdf`),
+      '_blank',
+      'noopener,noreferrer',
+    );
+  };
+
+  const handleProfileImageChange = (event) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    setSaveError('');
+    setSuccessMessage('');
+
+    if (!canEditEmployeeProfile) {
+      setSaveError('A linked employee record is required before a profile picture can be saved.');
+      return;
+    }
+
+    if (!PROFILE_IMAGE_FILE_TYPES.includes(file.type)) {
+      setSaveError('Please choose a JPG, PNG, GIF, or WebP profile picture.');
+      return;
+    }
+
+    if (file.size > FILE_MAX_BYTES) {
+      setSaveError('Profile picture must be smaller than 5 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+
+      if (!result.startsWith('data:image/')) {
+        setSaveError('The selected file could not be used as a profile picture.');
+        return;
+      }
+
+      setProfileForm((currentForm) => ({
+        ...currentForm,
+        profileImageFile: file,
+        profileImageUrl: result,
+      }));
+    };
+
+    reader.onerror = () => setSaveError('Unable to read the selected profile picture.');
+    reader.readAsDataURL(file);
   };
 
   const handleResetPasswordOpen = () => {
@@ -574,6 +647,22 @@ export default function RoleProfilePage({
             ) : (
               <span className="profile-avatar-fallback">{getInitials(profileForm.fullName)}</span>
             )}
+            {isEditing ? (
+              <button
+                aria-label="Upload profile picture"
+                className="profile-avatar-upload-button"
+                disabled={isSaving || !canEditEmployeeProfile}
+                onClick={() => profileImageInputRef.current?.click()}
+                title={
+                  canEditEmployeeProfile
+                    ? 'Upload profile picture'
+                    : 'A linked employee record is required before uploading a profile picture.'
+                }
+                type="button"
+              >
+                <Camera size={18} strokeWidth={2.4} />
+              </button>
+            ) : null}
           </div>
 
           <div className="profile-avatar-copy">
@@ -621,6 +710,20 @@ export default function RoleProfilePage({
           )}
           <button
             className="user-modal-secondary"
+            disabled={!profileForm.employeeRecordId}
+            onClick={() => void handlePersonalDataSheetOpen()}
+            title={
+              profileForm.employeeRecordId
+                ? 'Open Personal Data Sheet'
+                : 'A linked employee record is required before opening the Personal Data Sheet.'
+            }
+            type="button"
+          >
+            <FileText size={16} strokeWidth={2.2} />
+            <span>Personal Data Sheet</span>
+          </button>
+          <button
+            className="user-modal-secondary"
             disabled={isSaving}
             onClick={() => void handleESignatureClick()}
             type="button"
@@ -634,6 +737,14 @@ export default function RoleProfilePage({
           </button>
         </div>
       </section>
+
+      <input
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        hidden
+        onChange={handleProfileImageChange}
+        ref={profileImageInputRef}
+        type="file"
+      />
 
       <input
         accept="image/jpeg,image/png,image/webp,image/gif"

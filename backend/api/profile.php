@@ -609,6 +609,7 @@ function buildProfilePayload(array $currentUser, ?array $employeeProfile, array 
             'departmentOrDivision' => trim((string) ($employeeProfile['division'] ?? '')),
             'email' => trim((string) ($currentUser['email'] ?? '')),
             'eSignatureUrl' => buildPublicUrl($signaturePath),
+            'employeeRecordId' => $employeeProfile !== null ? (int) $employeeProfile['id'] : null,
             'employeeId' => trim((string) ($employeeProfile['employee_id'] ?? '')),
             'employmentStatus' => trim((string) ($employeeProfile['employment_status'] ?? '')),
             'fullName' => $fullName !== '' ? $fullName : $displayName,

@@ -193,7 +193,6 @@ function renderCreateFields(kind, {
           </span>
           <input
             id="travel-order-end-date"
-            min={formValues.startDate || undefined}
             name="endDate"
             onChange={onChange}
             type="date"
@@ -337,10 +336,11 @@ function renderCreateFields(kind, {
           <input
             id="compensatory-hours"
             inputMode="decimal"
+            max="4"
             min="0.01"
             name="hoursApplied"
             onChange={onChange}
-            placeholder="e.g. 4"
+            placeholder="Max 4 hours per request"
             step="0.01"
             type="number"
             value={formValues.hoursApplied}
@@ -964,7 +964,7 @@ export default function Modal({
         <RequestModalActionRow>
           {canViewForm ? (
             <button
-              className="request-review-button"
+              className="request-review-button request-view-form-button"
               onClick={() => onViewForm(selectedItem)}
               title={formButtonTitle}
               type="button"
@@ -1006,7 +1006,7 @@ export default function Modal({
               </button>
 
               <button
-                className="user-management-add"
+                className="user-management-add request-review-approve"
                 disabled={isSaving || decisionDisabled}
                 onClick={() => onApprove(statusApproved)}
                 type="button"

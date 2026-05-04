@@ -26,6 +26,7 @@ import MyPayslipPage from '../Modules/payroll/MyPayslipPage';
 import CompOffRequestPage from './CompOffRequestPage';
 import IPCR from './IPCR';
 import LeaveRequestPage from './LeaveRequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import ServiceRecordPage from '../service-record/ServiceRecordPage';
 import MyLeaveBalance from '../Modules/leavebalance/MyLeaveBalance';
 import PassSlipRequestPage from './PassSlipRequestPage';
@@ -53,21 +54,32 @@ const sidebarItems = [
       { icon: UserRound, label: 'Employees', path: '/hrstaffpage/employeemanagement' },
     ],
   },
-  { icon: Calendar, label: 'File Leave', path: '/hrstaffpage/request' },
   {
-    icon: Plane,
-    label: 'File Travel Order',
-    path: '/hrstaffpage/request/travel-orders',
-  },
-  {
-    icon: FileText,
-    label: 'File Pass Slips',
-    path: '/hrstaffpage/request/pass-slips',
-  },
-  {
-    icon: Clock3,
-    label: 'File Compensatory',
-    path: '/hrstaffpage/request/comp-time-off',
+    icon: ClipboardList,
+    label: 'My Request',
+    children: [
+      { icon: Calendar, label: 'File Leave', path: '/hrstaffpage/request' },
+      {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/hrstaffpage/request/leave-monetization',
+      },
+      {
+        icon: Plane,
+        label: 'File Travel Order',
+        path: '/hrstaffpage/request/travel-orders',
+      },
+      {
+        icon: FileText,
+        label: 'File Pass Slips',
+        path: '/hrstaffpage/request/pass-slips',
+      },
+      {
+        icon: Clock3,
+        label: 'File Compensatory',
+        path: '/hrstaffpage/request/comp-time-off',
+      },
+    ],
   },
   { icon: FileText, label: 'IPCR', path: '/hrstaffpage/ipcr' },
   { icon: Calendar, label: 'DTR', path: '/hrstaffpage/dtr' },
@@ -80,6 +92,7 @@ const hrStaffFeaturePages = {
   Employees: EmployeeManagement,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   IPCR,

@@ -18,16 +18,20 @@ require __DIR__ . '/connection-pdo.php';
 require_once __DIR__ . '/session-guard.php';
 
 const ATTENDANCE_IMPORT_HEADERS = [
-    'employee_id',
-    'attendance_date',
-    'time_in',
-    'time_out',
-    'status',
-    'remarks',
+    'employee_number',
+    'date',
+    'time_in_1',
+    'time_out_1',
+    'time_in_2',
+    'time_out_2',
 ];
-const ATTENDANCE_TEMPLATE_SAMPLE_EMPLOYEE_IDS = [
-    'EMPLOYEE_ID_HERE',
-    'EMPLOYEE_ID_SAMPLE',
+const ATTENDANCE_IMPORT_HEADERS_DATETIME = [
+    'employee_number',
+    'date_time',
+    'time_in_1',
+    'time_out_1',
+    'time_in_2',
+    'time_out_2',
 ];
 const ATTENDANCE_SELF_SERVICE_ROLES = [
     'Admin',
@@ -52,6 +56,24 @@ function tableExists(PDO $conn, string $tableName): bool
     return (bool) $statement->fetchColumn();
 }
 
+function columnExists(PDO $conn, string $tableName, string $columnName): bool
+{
+    $statement = $conn->prepare(
+        'SELECT 1
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = :table_name
+           AND COLUMN_NAME = :column_name
+         LIMIT 1'
+    );
+    $statement->execute([
+        'column_name' => $columnName,
+        'table_name' => $tableName,
+    ]);
+
+    return (bool) $statement->fetchColumn();
+}
+
 function ensureDtrTableExists(PDO $conn): void
 {
     $conn->exec(
@@ -61,6 +83,14 @@ function ensureDtrTableExists(PDO $conn): void
             `attendance_date` DATE NOT NULL,
             `time_in` TIME DEFAULT NULL,
             `time_out` TIME DEFAULT NULL,
+            `time_in_1` TINYINT(1) DEFAULT NULL,
+            `time_out_1` TINYINT(1) DEFAULT NULL,
+            `time_in_2` TINYINT(1) DEFAULT NULL,
+            `time_out_2` TINYINT(1) DEFAULT NULL,
+            `time_in_1_value` TIME DEFAULT NULL,
+            `time_out_1_value` TIME DEFAULT NULL,
+            `time_in_2_value` TIME DEFAULT NULL,
+            `time_out_2_value` TIME DEFAULT NULL,
             `status` VARCHAR(50) NOT NULL DEFAULT 'Present',
             `remarks` VARCHAR(255) DEFAULT NULL,
             `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -72,6 +102,23 @@ function ensureDtrTableExists(PDO $conn): void
                 ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    $biometricColumns = [
+        'time_in_1' => 'ALTER TABLE `dtr` ADD COLUMN `time_in_1` TINYINT(1) DEFAULT NULL AFTER `time_out`',
+        'time_out_1' => 'ALTER TABLE `dtr` ADD COLUMN `time_out_1` TINYINT(1) DEFAULT NULL AFTER `time_in_1`',
+        'time_in_2' => 'ALTER TABLE `dtr` ADD COLUMN `time_in_2` TINYINT(1) DEFAULT NULL AFTER `time_out_1`',
+        'time_out_2' => 'ALTER TABLE `dtr` ADD COLUMN `time_out_2` TINYINT(1) DEFAULT NULL AFTER `time_in_2`',
+        'time_in_1_value' => 'ALTER TABLE `dtr` ADD COLUMN `time_in_1_value` TIME DEFAULT NULL AFTER `time_out_2`',
+        'time_out_1_value' => 'ALTER TABLE `dtr` ADD COLUMN `time_out_1_value` TIME DEFAULT NULL AFTER `time_in_1_value`',
+        'time_in_2_value' => 'ALTER TABLE `dtr` ADD COLUMN `time_in_2_value` TIME DEFAULT NULL AFTER `time_out_1_value`',
+        'time_out_2_value' => 'ALTER TABLE `dtr` ADD COLUMN `time_out_2_value` TIME DEFAULT NULL AFTER `time_in_2_value`',
+    ];
+
+    foreach ($biometricColumns as $columnName => $alterSql) {
+        if (!columnExists($conn, 'dtr', $columnName)) {
+            $conn->exec($alterSql);
+        }
+    }
 }
 
 function getActorId(): ?int
@@ -185,6 +232,7 @@ function fetchAttendance(PDO $conn, ?string $employeeEmail = null): array
             `dtr`.`attendance_id` AS `id`,
             `dtr`.`attendance_id`,
             `dtr`.`employee_id`,
+            `dtr`.`employee_id` AS `employee_number`,
             TRIM(CONCAT(
                 `employees`.`first_name`,
                 ' ',
@@ -196,6 +244,28 @@ function fetchAttendance(PDO $conn, ?string $employeeEmail = null): array
             `dtr`.`attendance_date`,
             `dtr`.`time_in`,
             `dtr`.`time_out`,
+            CASE
+                WHEN `dtr`.`time_in_1` IS NULL THEN IF(`dtr`.`time_in` IS NULL, 0, 1)
+                ELSE `dtr`.`time_in_1`
+            END AS `time_in_1`,
+            CASE
+                WHEN `dtr`.`time_out_1` IS NULL THEN IF(`dtr`.`time_out` IS NULL, 0, 1)
+                ELSE `dtr`.`time_out_1`
+            END AS `time_out_1`,
+            COALESCE(`dtr`.`time_in_2`, 0) AS `time_in_2`,
+            COALESCE(`dtr`.`time_out_2`, 0) AS `time_out_2`,
+            `dtr`.`time_in_1_value`,
+            `dtr`.`time_out_1_value`,
+            `dtr`.`time_in_2_value`,
+            `dtr`.`time_out_2_value`,
+            (`dtr`.`time_in_1` IS NOT NULL
+                OR `dtr`.`time_out_1` IS NOT NULL
+                OR `dtr`.`time_in_2` IS NOT NULL
+                OR `dtr`.`time_out_2` IS NOT NULL
+                OR `dtr`.`time_in_1_value` IS NOT NULL
+                OR `dtr`.`time_out_1_value` IS NOT NULL
+                OR `dtr`.`time_in_2_value` IS NOT NULL
+                OR `dtr`.`time_out_2_value` IS NOT NULL) AS `biometric_imported`,
             `dtr`.`status`,
             `dtr`.`remarks`,
             `dtr`.`created_at`
@@ -238,10 +308,19 @@ function rowHasData(array $row): bool
     return false;
 }
 
-function normalizeUploadedDate(string $value, int $rowNumber): string
+function normalizeUploadedDate(string $value, int $rowNumber, string $fieldName = 'date'): string
 {
-    $formats = ['Y-m-d', 'm/d/Y', 'n/j/Y'];
     $trimmedValue = trim($value);
+
+    // Strip any time portion from combined datetime values (e.g. "08/01/2024 3:00")
+    // by taking only the date part before the first space that is followed by digits
+    if (preg_match('/^(\d{1,2}\/\d{1,2}\/\d{4})\s+\d/', $trimmedValue, $matches)) {
+        $trimmedValue = $matches[1];
+    } elseif (preg_match('/^(\d{4}-\d{2}-\d{2})[\sT]/', $trimmedValue, $matches)) {
+        $trimmedValue = $matches[1];
+    }
+
+    $formats = ['Y-m-d', 'm/d/Y', 'n/j/Y'];
 
     foreach ($formats as $format) {
         $date = DateTime::createFromFormat($format, $trimmedValue);
@@ -251,7 +330,7 @@ function normalizeUploadedDate(string $value, int $rowNumber): string
         }
     }
 
-    throw new RuntimeException(sprintf('Row %d: attendance_date must use a valid date format.', $rowNumber));
+    throw new RuntimeException(sprintf('Row %d: %s must use a valid date format.', $rowNumber, $fieldName));
 }
 
 function normalizeUploadedTime(?string $value, int $rowNumber, string $fieldName): ?string
@@ -323,6 +402,14 @@ function getUploadedFile(): array
         ]);
     }
 
+    $extension = strtolower((string) pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+
+    if ($extension !== 'csv') {
+        respond(422, [
+            'message' => 'Please upload a .csv file.',
+        ]);
+    }
+
     return $file;
 }
 
@@ -347,12 +434,132 @@ function getExistingAttendanceRecordId(PDOStatement $statement, string $employee
     return $record ? (int) $record['attendance_id'] : null;
 }
 
-function isTemplateSampleRow(array $rowData): bool
+function requireExactCsvHeaders(array $headerRow): array
 {
-    return in_array(strtoupper($rowData['employee_id'] ?? ''), ATTENDANCE_TEMPLATE_SAMPLE_EMPLOYEE_IDS, true);
+    $normalizedHeaders = array_map(
+        static fn($header) => normalizeCsvHeader((string) $header),
+        $headerRow
+    );
+
+    // Accept both 'date' and 'date_time' column names
+    if ($normalizedHeaders === ATTENDANCE_IMPORT_HEADERS) {
+        return array_flip($normalizedHeaders);
+    }
+
+    if ($normalizedHeaders === ATTENDANCE_IMPORT_HEADERS_DATETIME) {
+        // Map 'date_time' to 'date' so the rest of the parser works uniformly
+        $flipped = array_flip($normalizedHeaders);
+        $flipped['date'] = $flipped['date_time'];
+        unset($flipped['date_time']);
+        return $flipped;
+    }
+
+    throw new RuntimeException(
+        'The uploaded file must use exactly these columns in order: '
+        . implode(', ', ATTENDANCE_IMPORT_HEADERS)
+        . ' (or use date_time instead of date).'
+    );
 }
 
-function importAttendanceFile(PDO $conn, array $file): array
+function normalizeBiometricFlag(string $value, int $rowNumber, string $fieldName): int
+{
+    $trimmedValue = trim($value);
+
+    if ($trimmedValue !== '0' && $trimmedValue !== '1') {
+        throw new RuntimeException(sprintf('Row %d: %s must be 1 or 0 only.', $rowNumber, $fieldName));
+    }
+
+    return (int) $trimmedValue;
+}
+
+function normalizeBiometricLogEntry(string $value, int $rowNumber, string $fieldName): array
+{
+    $trimmedValue = trim($value);
+
+    if ($trimmedValue === '' || $trimmedValue === '0') {
+        return [
+            'flag' => 0,
+            'time' => null,
+        ];
+    }
+
+    if ($trimmedValue === '1') {
+        return [
+            'flag' => 1,
+            'time' => null,
+        ];
+    }
+
+    return [
+        'flag' => 1,
+        'time' => normalizeUploadedTime($trimmedValue, $rowNumber, $fieldName),
+    ];
+}
+
+function getFirstAvailableTime(?string ...$values): ?string
+{
+    foreach ($values as $value) {
+        $normalizedValue = trim((string) $value);
+
+        if ($normalizedValue !== '') {
+            return $normalizedValue;
+        }
+    }
+
+    return null;
+}
+
+function resolveBiometricAttendanceStatus(int $timeIn1, int $timeOut1, int $timeIn2, int $timeOut2): string
+{
+    if ($timeIn1 === 0 && $timeIn2 === 0) {
+        return 'Absent';
+    }
+
+    if (($timeIn1 === 1 && $timeOut1 === 0) || ($timeIn2 === 1 && $timeOut2 === 0)) {
+        return 'Incomplete';
+    }
+
+    return 'Present';
+}
+
+function buildImportRowResult(
+    int $rowNumber,
+    string $status,
+    string $message,
+    string $employeeNumber = '',
+    string $date = '',
+    array $flags = []
+): array {
+    return array_merge([
+        'date' => $date,
+        'employee_number' => $employeeNumber,
+        'message' => $message,
+        'row' => $rowNumber,
+        'status' => $status,
+    ], $flags);
+}
+
+function summarizeAttendanceImport(array $results, int $importedCount, int $updatedCount, int $skippedCount, int $errorCount): array
+{
+    return [
+        'errorCount' => $errorCount,
+        'errors' => array_values(array_map(
+            static fn(array $result) => $result['message'],
+            array_filter($results, static fn(array $result) => $result['status'] === 'error')
+        )),
+        'importedCount' => $importedCount,
+        'results' => $results,
+        'row_results' => $results,
+        'skippedCount' => $skippedCount,
+        'updatedCount' => $updatedCount,
+        'validCount' => count(array_filter(
+            $results,
+            static fn(array $result) => in_array($result['status'], ['valid', 'imported', 'updated'], true)
+        )),
+    ];
+}
+
+function parseBiometricAttendanceFile(PDO $conn, array $file): array
 {
     $handle = fopen($file['tmp_name'], 'rb');
 
@@ -371,58 +578,29 @@ function importAttendanceFile(PDO $conn, array $file): array
         ]);
     }
 
-    $normalizedHeaders = array_map(
-        static fn($header) => normalizeCsvHeader((string) $header),
-        $headerRow
-    );
-    $missingHeaders = array_values(array_diff(ATTENDANCE_IMPORT_HEADERS, $normalizedHeaders));
-
-    if ($missingHeaders !== []) {
+    try {
+        $headerIndex = requireExactCsvHeaders($headerRow);
+    } catch (RuntimeException $exception) {
         fclose($handle);
         respond(422, [
-            'message' => 'The uploaded file is missing required columns: ' . implode(', ', $missingHeaders) . '.',
+            'errors' => [$exception->getMessage()],
+            'message' => 'The attendance CSV headers are invalid.',
+            'row_results' => [],
         ]);
     }
 
-    $headerIndex = array_flip($normalizedHeaders);
     $employeeLookupStatement = $conn->prepare(
         'SELECT `employee_id` FROM `employees` WHERE `employee_id` = :employee_id LIMIT 1'
     );
     $attendanceLookupStatement = $conn->prepare(
         'SELECT `attendance_id` FROM `dtr` WHERE `employee_id` = :employee_id AND `attendance_date` = :attendance_date LIMIT 1'
     );
-    $insertStatement = $conn->prepare(
-        'INSERT INTO `dtr` (
-            `employee_id`,
-            `attendance_date`,
-            `time_in`,
-            `time_out`,
-            `status`,
-            `remarks`
-        ) VALUES (
-            :employee_id,
-            :attendance_date,
-            :time_in,
-            :time_out,
-            :status,
-            :remarks
-        )'
-    );
-    $updateStatement = $conn->prepare(
-        'UPDATE `dtr`
-         SET
-            `time_in` = :time_in,
-            `time_out` = :time_out,
-            `status` = :status,
-            `remarks` = :remarks
-         WHERE `attendance_id` = :attendance_id'
-    );
 
-    $conn->beginTransaction();
     $employeeIdCache = [];
-    $errors = [];
-    $importedCount = 0;
-    $updatedCount = 0;
+    $records = [];
+    $results = [];
+    $seenEmployeeDates = [];
+    $errorCount = 0;
     $skippedCount = 0;
     $rowNumber = 1;
 
@@ -432,6 +610,7 @@ function importAttendanceFile(PDO $conn, array $file): array
 
             if (!rowHasData($row)) {
                 $skippedCount++;
+                $results[] = buildImportRowResult($rowNumber, 'skipped', 'Blank row skipped.');
                 continue;
             }
 
@@ -441,75 +620,110 @@ function importAttendanceFile(PDO $conn, array $file): array
                 $rowData[$header] = trim((string) ($row[$headerIndex[$header]] ?? ''));
             }
 
-            if (isTemplateSampleRow($rowData)) {
-                $skippedCount++;
-                continue;
-            }
-
             try {
-                if ($rowData['employee_id'] === '') {
-                    throw new RuntimeException(sprintf('Row %d: employee_id is required.', $rowNumber));
+                $employeeNumber = $rowData['employee_number'];
+
+                if ($employeeNumber === '') {
+                    throw new RuntimeException(sprintf('Row %d: employee_number is required.', $rowNumber));
                 }
 
-                if ($rowData['attendance_date'] === '') {
-                    throw new RuntimeException(sprintf('Row %d: attendance_date is required.', $rowNumber));
+                if ($rowData['date'] === '') {
+                    throw new RuntimeException(sprintf('Row %d: date is required.', $rowNumber));
                 }
 
-                if (!array_key_exists($rowData['employee_id'], $employeeIdCache)) {
-                    $employeeIdCache[$rowData['employee_id']] = employeeExistsByEmployeeId(
+                $timeIn1Entry = normalizeBiometricLogEntry($rowData['time_in_1'], $rowNumber, 'time_in_1');
+                $timeOut1Entry = normalizeBiometricLogEntry($rowData['time_out_1'], $rowNumber, 'time_out_1');
+                $timeIn2Entry = normalizeBiometricLogEntry($rowData['time_in_2'], $rowNumber, 'time_in_2');
+                $timeOut2Entry = normalizeBiometricLogEntry($rowData['time_out_2'], $rowNumber, 'time_out_2');
+                $timeIn1 = $timeIn1Entry['flag'];
+                $timeOut1 = $timeOut1Entry['flag'];
+                $timeIn2 = $timeIn2Entry['flag'];
+                $timeOut2 = $timeOut2Entry['flag'];
+
+                if ($timeIn1 === 0 && $timeOut1 === 1) {
+                    throw new RuntimeException(sprintf('Row %d: time_out_1 cannot be 1 when time_in_1 is 0.', $rowNumber));
+                }
+
+                if ($timeIn2 === 0 && $timeOut2 === 1) {
+                    throw new RuntimeException(sprintf('Row %d: time_out_2 cannot be 1 when time_in_2 is 0.', $rowNumber));
+                }
+
+                if (!array_key_exists($employeeNumber, $employeeIdCache)) {
+                    $employeeIdCache[$employeeNumber] = employeeExistsByEmployeeId(
                         $employeeLookupStatement,
-                        $rowData['employee_id']
+                        $employeeNumber
                     );
                 }
 
-                if (!$employeeIdCache[$rowData['employee_id']]) {
+                if (!$employeeIdCache[$employeeNumber]) {
                     throw new RuntimeException(
-                        sprintf('Row %d: employee_id "%s" was not found.', $rowNumber, $rowData['employee_id'])
+                        sprintf('Row %d: employee_number "%s" was not found.', $rowNumber, $employeeNumber)
                     );
                 }
 
-                $attendanceDate = normalizeUploadedDate($rowData['attendance_date'], $rowNumber);
-                $timeIn = normalizeUploadedTime($rowData['time_in'], $rowNumber, 'time_in');
-                $timeOut = normalizeUploadedTime($rowData['time_out'], $rowNumber, 'time_out');
-                $status = $rowData['status'] !== '' ? $rowData['status'] : 'Present';
-                $remarks = $rowData['remarks'] !== '' ? $rowData['remarks'] : null;
+                $attendanceDate = normalizeUploadedDate($rowData['date'], $rowNumber, 'date');
+                $employeeDateKey = strtoupper($employeeNumber) . '|' . $attendanceDate;
 
-                if (strlen($status) > 50) {
-                    throw new RuntimeException(sprintf('Row %d: status must not exceed 50 characters.', $rowNumber));
+                if (isset($seenEmployeeDates[$employeeDateKey])) {
+                    throw new RuntimeException(
+                        sprintf(
+                            'Row %d: duplicate employee_number/date pair already appears on row %d.',
+                            $rowNumber,
+                            $seenEmployeeDates[$employeeDateKey]
+                        )
+                    );
                 }
 
-                if ($remarks !== null && strlen($remarks) > 255) {
-                    throw new RuntimeException(sprintf('Row %d: remarks must not exceed 255 characters.', $rowNumber));
-                }
-
+                $seenEmployeeDates[$employeeDateKey] = $rowNumber;
                 $existingRecordId = getExistingAttendanceRecordId(
                     $attendanceLookupStatement,
-                    $rowData['employee_id'],
+                    $employeeNumber,
                     $attendanceDate
                 );
+                $flags = [
+                    'time_in_1' => $timeIn1,
+                    'time_in_1_value' => $timeIn1Entry['time'],
+                    'time_in_2' => $timeIn2,
+                    'time_in_2_value' => $timeIn2Entry['time'],
+                    'time_out_1' => $timeOut1,
+                    'time_out_1_value' => $timeOut1Entry['time'],
+                    'time_out_2' => $timeOut2,
+                    'time_out_2_value' => $timeOut2Entry['time'],
+                ];
+                $status = resolveBiometricAttendanceStatus($timeIn1, $timeOut1, $timeIn2, $timeOut2);
+                $action = $existingRecordId !== null ? 'updated' : 'imported';
 
-                if ($existingRecordId !== null) {
-                    $updateStatement->execute([
-                        'attendance_id' => $existingRecordId,
-                        'remarks' => $remarks,
-                        'status' => $status,
-                        'time_in' => $timeIn,
-                        'time_out' => $timeOut,
-                    ]);
-                    $updatedCount++;
-                } else {
-                    $insertStatement->execute([
-                        'attendance_date' => $attendanceDate,
-                        'employee_id' => $rowData['employee_id'],
-                        'remarks' => $remarks,
-                        'status' => $status,
-                        'time_in' => $timeIn,
-                        'time_out' => $timeOut,
-                    ]);
-                    $importedCount++;
-                }
+                $records[] = array_merge($flags, [
+                    'attendance_date' => $attendanceDate,
+                    'employee_id' => $employeeNumber,
+                    'existing_record_id' => $existingRecordId,
+                    'remarks' => 'Imported from biometric CSV.',
+                    'result_index' => count($results),
+                    'row' => $rowNumber,
+                    'status' => $status,
+                ]);
+                $results[] = buildImportRowResult(
+                    $rowNumber,
+                    'valid',
+                    $existingRecordId !== null
+                        ? 'Valid row. Existing attendance record will be updated.'
+                        : 'Valid row. New attendance record will be imported.',
+                    $employeeNumber,
+                    $attendanceDate,
+                    array_merge($flags, [
+                        'action' => $action,
+                        'attendance_status' => $status,
+                    ])
+                );
             } catch (RuntimeException $exception) {
-                $errors[] = $exception->getMessage();
+                $errorCount++;
+                $results[] = buildImportRowResult(
+                    $rowNumber,
+                    'error',
+                    $exception->getMessage(),
+                    $rowData['employee_number'] ?? '',
+                    $rowData['date'] ?? ''
+                );
             }
         }
 
@@ -517,39 +731,155 @@ function importAttendanceFile(PDO $conn, array $file): array
             fclose($handle);
         }
 
-        if ($errors !== []) {
-            $conn->rollBack();
-            respond(422, [
-                'message' => 'Attendance import failed. Please fix the file and try again.',
-                'errors' => array_slice($errors, 0, 10),
-            ]);
-        }
-
-        if ($importedCount === 0 && $updatedCount === 0) {
-            $conn->rollBack();
-            respond(422, [
-                'message' => 'No attendance records were found in the uploaded file.',
-            ]);
-        }
-
-        $conn->commit();
-
         return [
-            'importedCount' => $importedCount,
+            'errorCount' => $errorCount,
+            'records' => $records,
+            'results' => $results,
             'skippedCount' => $skippedCount,
-            'updatedCount' => $updatedCount,
         ];
     } catch (Throwable $exception) {
         if (is_resource($handle)) {
             fclose($handle);
         }
 
+        throw $exception;
+    }
+}
+
+function validateAttendanceFile(PDO $conn, array $file): array
+{
+    $parsedFile = parseBiometricAttendanceFile($conn, $file);
+
+    return summarizeAttendanceImport(
+        $parsedFile['results'],
+        count(array_filter($parsedFile['records'], static fn(array $record) => $record['existing_record_id'] === null)),
+        count(array_filter($parsedFile['records'], static fn(array $record) => $record['existing_record_id'] !== null)),
+        $parsedFile['skippedCount'],
+        $parsedFile['errorCount']
+    );
+}
+
+function importAttendanceFile(PDO $conn, array $file): array
+{
+    $parsedFile = parseBiometricAttendanceFile($conn, $file);
+    $results = $parsedFile['results'];
+    $errorCount = $parsedFile['errorCount'];
+
+    if ($errorCount > 0) {
+        return summarizeAttendanceImport($results, 0, 0, $parsedFile['skippedCount'], $errorCount);
+    }
+
+    if ($parsedFile['records'] === []) {
+        return summarizeAttendanceImport($results, 0, 0, $parsedFile['skippedCount'], $errorCount);
+    }
+
+    $insertStatement = $conn->prepare(
+        'INSERT INTO `dtr` (
+            `employee_id`,
+            `attendance_date`,
+            `time_in`,
+            `time_out`,
+            `time_in_1`,
+            `time_out_1`,
+            `time_in_2`,
+            `time_out_2`,
+            `time_in_1_value`,
+            `time_out_1_value`,
+            `time_in_2_value`,
+            `time_out_2_value`,
+            `status`,
+            `remarks`
+        ) VALUES (
+            :employee_id,
+            :attendance_date,
+            :time_in,
+            :time_out,
+            :time_in_1,
+            :time_out_1,
+            :time_in_2,
+            :time_out_2,
+            :time_in_1_value,
+            :time_out_1_value,
+            :time_in_2_value,
+            :time_out_2_value,
+            :status,
+            :remarks
+        )'
+    );
+    $updateStatement = $conn->prepare(
+        'UPDATE `dtr`
+         SET
+            `time_in` = :time_in,
+            `time_out` = :time_out,
+            `time_in_1` = :time_in_1,
+            `time_out_1` = :time_out_1,
+            `time_in_2` = :time_in_2,
+            `time_out_2` = :time_out_2,
+            `time_in_1_value` = :time_in_1_value,
+            `time_out_1_value` = :time_out_1_value,
+            `time_in_2_value` = :time_in_2_value,
+            `time_out_2_value` = :time_out_2_value,
+            `status` = :status,
+            `remarks` = :remarks
+         WHERE `attendance_id` = :attendance_id'
+    );
+
+    $importedCount = 0;
+    $updatedCount = 0;
+
+    $conn->beginTransaction();
+
+    try {
+        foreach ($parsedFile['records'] as $record) {
+            $params = [
+                'remarks' => $record['remarks'],
+                'status' => $record['status'],
+                'time_in' => getFirstAvailableTime($record['time_in_1_value'], $record['time_in_2_value']),
+                'time_in_1' => $record['time_in_1'],
+                'time_in_1_value' => $record['time_in_1_value'],
+                'time_in_2' => $record['time_in_2'],
+                'time_in_2_value' => $record['time_in_2_value'],
+                'time_out' => getFirstAvailableTime($record['time_out_2_value'], $record['time_out_1_value']),
+                'time_out_1' => $record['time_out_1'],
+                'time_out_1_value' => $record['time_out_1_value'],
+                'time_out_2' => $record['time_out_2'],
+                'time_out_2_value' => $record['time_out_2_value'],
+            ];
+
+            if ($record['existing_record_id'] !== null) {
+                $updateStatement->execute(array_merge($params, [
+                    'attendance_id' => $record['existing_record_id'],
+                ]));
+                $updatedCount++;
+                $results[$record['result_index']]['status'] = 'updated';
+                $results[$record['result_index']]['message'] = 'Existing attendance record updated.';
+            } else {
+                $insertStatement->execute(array_merge($params, [
+                    'attendance_date' => $record['attendance_date'],
+                    'employee_id' => $record['employee_id'],
+                ]));
+                $importedCount++;
+                $results[$record['result_index']]['status'] = 'imported';
+                $results[$record['result_index']]['message'] = 'Attendance record imported.';
+            }
+        }
+
+        $conn->commit();
+    } catch (Throwable $exception) {
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
 
         throw $exception;
     }
+
+    return summarizeAttendanceImport(
+        $results,
+        $importedCount,
+        $updatedCount,
+        $parsedFile['skippedCount'],
+        $errorCount
+    );
 }
 
 try {
@@ -568,23 +898,65 @@ try {
             break;
 
         case 'POST':
+            requireRole(['Admin']);
+
+            $action = strtolower(trim((string) ($_POST['action'] ?? $_GET['action'] ?? 'import')));
+
+            if (!in_array($action, ['validate', 'import'], true)) {
+                respond(422, [
+                    'message' => 'Invalid attendance import action.',
+                ]);
+            }
+
             $file = getUploadedFile();
-            $importSummary = importAttendanceFile($conn, $file);
+            $importSummary = $action === 'validate'
+                ? validateAttendanceFile($conn, $file)
+                : importAttendanceFile($conn, $file);
+
+            $hasValidationErrors = $importSummary['errorCount'] > 0;
+            $hasImportableRows = ($importSummary['importedCount'] + $importSummary['updatedCount']) > 0;
+
+            if ($hasValidationErrors || !$hasImportableRows) {
+                respond(422, [
+                    'error_count' => $importSummary['errorCount'],
+                    'errors' => array_slice($importSummary['errors'], 0, 25),
+                    'imported' => $importSummary['importedCount'],
+                    'message' => $hasValidationErrors
+                        ? 'Biometric attendance validation failed. Please review the row errors before importing.'
+                        : 'No biometric attendance records were found in the uploaded file.',
+                    'row_results' => $importSummary['row_results'],
+                    'skipped' => $importSummary['skippedCount'],
+                    'updated' => $importSummary['updatedCount'],
+                    'valid' => $importSummary['validCount'],
+                ]);
+            }
 
             respond(200, [
-                'attendance' => fetchAttendance($conn),
+                'attendance' => $action === 'import' ? fetchAttendance($conn) : [],
+                'error_count' => $importSummary['errorCount'],
+                'errors' => [],
                 'imported' => $importSummary['importedCount'],
-                'message' => sprintf(
-                    'Attendance imported successfully. Imported %d new record%s, updated %d existing record%s, and skipped %d blank row%s.',
-                    $importSummary['importedCount'],
-                    $importSummary['importedCount'] === 1 ? '' : 's',
-                    $importSummary['updatedCount'],
-                    $importSummary['updatedCount'] === 1 ? '' : 's',
-                    $importSummary['skippedCount'],
-                    $importSummary['skippedCount'] === 1 ? '' : 's'
-                ),
+                'message' => $action === 'validate'
+                    ? sprintf(
+                        'CSV validated successfully. %d new record%s and %d existing record%s are ready for import.',
+                        $importSummary['importedCount'],
+                        $importSummary['importedCount'] === 1 ? '' : 's',
+                        $importSummary['updatedCount'],
+                        $importSummary['updatedCount'] === 1 ? '' : 's'
+                    )
+                    : sprintf(
+                        'Biometric attendance imported successfully. Imported %d new record%s, updated %d existing record%s, and skipped %d blank row%s.',
+                        $importSummary['importedCount'],
+                        $importSummary['importedCount'] === 1 ? '' : 's',
+                        $importSummary['updatedCount'],
+                        $importSummary['updatedCount'] === 1 ? '' : 's',
+                        $importSummary['skippedCount'],
+                        $importSummary['skippedCount'] === 1 ? '' : 's'
+                    ),
+                'row_results' => $importSummary['row_results'],
                 'skipped' => $importSummary['skippedCount'],
                 'updated' => $importSummary['updatedCount'],
+                'valid' => $importSummary['validCount'],
             ]);
             break;
 

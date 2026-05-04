@@ -61,13 +61,6 @@ export function getSidebarPresentationOverride(pathname, search = '') {
     return null;
   }
 
-  if (pathname === '/dashboard/payroll-history') {
-    return {
-      label: 'Create Payroll',
-      path: '/dashboard/payroll',
-    };
-  }
-
   if (pathname === '/hrpage/payroll-history') {
     return {
       label: 'Generate Payroll',

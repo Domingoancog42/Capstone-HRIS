@@ -25,6 +25,43 @@ function formatTime(timeStr) {
   }).format(parsedTime).toLowerCase();
 }
 
+function getBiometricFlag(record, field) {
+  return record?.[field] === 1 || record?.[field] === '1' || record?.[field] === true;
+}
+
+function isBiometricImported(record) {
+  return record?.biometric_imported === 1 || record?.biometric_imported === '1' || record?.biometric_imported === true;
+}
+
+function formatDtrLogCell(record, flagField, fallbackTimeField, period, actualTimeField) {
+  if (!record) {
+    return '--';
+  }
+
+  if (actualTimeField && record[actualTimeField]) {
+    return formatTime(record[actualTimeField]);
+  }
+
+  const fallbackTime = record[fallbackTimeField];
+
+  if (fallbackTime) {
+    const parsedTime = new Date(`1970-01-01T${fallbackTime}`);
+
+    if (!Number.isNaN(parsedTime.getTime())) {
+      const isMorning = parsedTime.getHours() < 12;
+
+      if (
+        !isBiometricImported(record) &&
+        ((period === 'am' && isMorning) || (period === 'pm' && !isMorning))
+      ) {
+        return formatTime(fallbackTime);
+      }
+    }
+  }
+
+  return getBiometricFlag(record, flagField) ? 'Logged' : '--';
+}
+
 function getDayAbbr(dateStr) {
   if (!dateStr) return '';
   const date = new Date(dateStr);
@@ -416,21 +453,18 @@ export default function DTRPage({ user }) {
                   </tr>
                 ) : (
                   monthDays.map((day, index) => {
-                    const timeInAM = day.record?.time_in && new Date(`1970-01-01T${day.record.time_in}`).getHours() < 12 
-                      ? formatTime(day.record.time_in) 
-                      : '--';
-                    const timeOutAM = day.record?.time_out && new Date(`1970-01-01T${day.record.time_out}`).getHours() < 12 
-                      ? formatTime(day.record.time_out) 
-                      : '--';
-                    const timeInPM = day.record?.time_in && new Date(`1970-01-01T${day.record.time_in}`).getHours() >= 12 
-                      ? formatTime(day.record.time_in) 
-                      : '--';
-                    const timeOutPM = day.record?.time_out && new Date(`1970-01-01T${day.record.time_out}`).getHours() >= 12 
-                      ? formatTime(day.record.time_out) 
-                      : '--';
+                    const timeInAM = formatDtrLogCell(day.record, 'time_in_1', 'time_in', 'am', 'time_in_1_value');
+                    const timeOutAM = formatDtrLogCell(day.record, 'time_out_1', 'time_out', 'am', 'time_out_1_value');
+                    const timeInPM = formatDtrLogCell(day.record, 'time_in_2', 'time_in', 'pm', 'time_in_2_value');
+                    const timeOutPM = formatDtrLogCell(day.record, 'time_out_2', 'time_out', 'pm', 'time_out_2_value');
 
-                    const tardiness = day.record?.time_in ? calculateTardiness(day.record.time_in) : '--';
-                    const undertime = day.record?.time_out ? calculateUndertime(day.record.time_out) : '--';
+                    const arrivalTime = day.record?.time_in_1_value || day.record?.time_in;
+                    const departureTime =
+                      day.record?.time_out_2_value ||
+                      day.record?.time_out_1_value ||
+                      day.record?.time_out;
+                    const tardiness = arrivalTime ? calculateTardiness(arrivalTime) : '--';
+                    const undertime = departureTime ? calculateUndertime(departureTime) : '--';
 
                     return (
                       <tr className="row-data" key={index}>

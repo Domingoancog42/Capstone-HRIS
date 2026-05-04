@@ -63,6 +63,11 @@ function getCompensatoryIdFromQuery(): ?int
     return $compensatoryId === false ? null : $compensatoryId;
 }
 
+const CTO_MAX_HOURS_PER_REQUEST = 4.0;
+const CTO_WEEKDAY_MULTIPLIER = 1.0;
+const CTO_WEEKEND_HOLIDAY_MULTIPLIER = 1.5;
+const CTO_MONTHLY_ACCRUAL_LIMIT = 40.0;
+
 function ensureCompensatoryTableExists(PDO $conn): void
 {
     $conn->exec(
@@ -92,6 +97,28 @@ function ensureCompensatoryTableExists(PDO $conn): void
             CONSTRAINT `fk_compensatory_rejected_by` FOREIGN KEY (`rejected_by`) REFERENCES `users` (`id`)
                 ON UPDATE CASCADE
                 ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $conn->exec(
+        "CREATE TABLE IF NOT EXISTS `cto_credits` (
+            `credit_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `employee_id` INT UNSIGNED NOT NULL,
+            `ot_date` DATE NOT NULL,
+            `ot_hours` DECIMAL(5,2) NOT NULL,
+            `day_type` ENUM('weekday','weekend','holiday') NOT NULL DEFAULT 'weekday',
+            `multiplier` DECIMAL(3,2) NOT NULL DEFAULT 1.00,
+            `cto_hours_earned` DECIMAL(5,2) NOT NULL,
+            `accrual_month` INT NOT NULL,
+            `accrual_year` INT NOT NULL,
+            `notes` VARCHAR(255) DEFAULT NULL,
+            `created_by` INT UNSIGNED DEFAULT NULL,
+            `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`credit_id`),
+            KEY `idx_cto_credits_employee` (`employee_id`),
+            KEY `idx_cto_credits_accrual` (`employee_id`, `accrual_year`, `accrual_month`),
+            CONSTRAINT `fk_cto_credits_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`)
+                ON UPDATE CASCADE ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
 }
@@ -177,13 +204,206 @@ function normalizeHoursApplied(array $payload): string
         ]);
     }
 
-    if ($hoursApplied > 999.99) {
+    if ($hoursApplied > CTO_MAX_HOURS_PER_REQUEST) {
         respond(422, [
-            'message' => 'Hours applied must not exceed 999.99.',
+            'message' => sprintf(
+                'CTO filing is limited to a maximum of %g hours per request.',
+                CTO_MAX_HOURS_PER_REQUEST
+            ),
         ]);
     }
 
     return number_format($hoursApplied, 2, '.', '');
+}
+
+function getMonthlyAccruedHours(PDO $conn, int $employeeId, int $month, int $year): float
+{
+    $statement = $conn->prepare(
+        'SELECT COALESCE(SUM(`cto_hours_earned`), 0) AS `total`
+         FROM `cto_credits`
+         WHERE `employee_id` = :employee_id
+           AND `accrual_month` = :month
+           AND `accrual_year` = :year'
+    );
+    $statement->execute([
+        'employee_id' => $employeeId,
+        'month' => $month,
+        'year' => $year,
+    ]);
+
+    return (float) $statement->fetchColumn();
+}
+
+function getTotalCtoBalance(PDO $conn, int $employeeId): float
+{
+    $earnedStatement = $conn->prepare(
+        'SELECT COALESCE(SUM(`cto_hours_earned`), 0) FROM `cto_credits` WHERE `employee_id` = :eid'
+    );
+    $earnedStatement->execute(['eid' => $employeeId]);
+    $totalEarned = (float) $earnedStatement->fetchColumn();
+
+    $usedStatement = $conn->prepare(
+        'SELECT COALESCE(SUM(`hours_applied`), 0) FROM `compensatory`
+         WHERE `employee_id` = :eid AND `status` IN (:approved, :pending)'
+    );
+    $usedStatement->execute([
+        'eid' => $employeeId,
+        'approved' => COMPENSATORY_STATUS_APPROVED,
+        'pending' => COMPENSATORY_STATUS_PENDING,
+    ]);
+    $totalUsed = (float) $usedStatement->fetchColumn();
+
+    return round($totalEarned - $totalUsed, 2);
+}
+
+function determineDayType(string $dateString): string
+{
+    $date = new DateTimeImmutable($dateString);
+    $dayOfWeek = (int) $date->format('N');
+
+    if ($dayOfWeek >= 6) {
+        return 'weekend';
+    }
+
+    return 'weekday';
+}
+
+function getMultiplierForDayType(string $dayType): float
+{
+    if ($dayType === 'weekend' || $dayType === 'holiday') {
+        return CTO_WEEKEND_HOLIDAY_MULTIPLIER;
+    }
+
+    return CTO_WEEKDAY_MULTIPLIER;
+}
+
+function validateCreditPayload(PDO $conn, array $payload): array
+{
+    $employeeId = filter_var($payload['employee_id'] ?? null, FILTER_VALIDATE_INT);
+
+    if ($employeeId === false || $employeeId === null) {
+        respond(422, ['message' => 'A valid employee is required.']);
+    }
+
+    $otDateRaw = trim((string) ($payload['ot_date'] ?? ''));
+
+    if ($otDateRaw === '') {
+        respond(422, ['message' => 'Overtime date is required.']);
+    }
+
+    $otDate = DateTime::createFromFormat('Y-m-d', $otDateRaw);
+
+    if (!$otDate || $otDate->format('Y-m-d') !== $otDateRaw) {
+        respond(422, ['message' => 'Please enter a valid overtime date.']);
+    }
+
+    $otHoursRaw = trim((string) ($payload['ot_hours'] ?? ''));
+
+    if ($otHoursRaw === '' || !is_numeric($otHoursRaw)) {
+        respond(422, ['message' => 'Please enter valid overtime hours.']);
+    }
+
+    $otHours = (float) $otHoursRaw;
+
+    if ($otHours <= 0) {
+        respond(422, ['message' => 'Overtime hours must be greater than zero.']);
+    }
+
+    if ($otHours > 24) {
+        respond(422, ['message' => 'Overtime hours cannot exceed 24 in a single day.']);
+    }
+
+    $dayType = trim((string) ($payload['day_type'] ?? ''));
+
+    if ($dayType === '') {
+        $dayType = determineDayType($otDateRaw);
+    }
+
+    if (!in_array($dayType, ['weekday', 'weekend', 'holiday'], true)) {
+        respond(422, ['message' => 'Invalid day type. Must be weekday, weekend, or holiday.']);
+    }
+
+    $multiplier = getMultiplierForDayType($dayType);
+    $ctoHoursEarned = round($otHours * $multiplier, 2);
+    $accrualMonth = (int) $otDate->format('n');
+    $accrualYear = (int) $otDate->format('Y');
+
+    $currentMonthlyTotal = getMonthlyAccruedHours($conn, (int) $employeeId, $accrualMonth, $accrualYear);
+    $projectedTotal = $currentMonthlyTotal + $ctoHoursEarned;
+
+    if ($projectedTotal > CTO_MONTHLY_ACCRUAL_LIMIT) {
+        $remainingHours = round(CTO_MONTHLY_ACCRUAL_LIMIT - $currentMonthlyTotal, 2);
+        respond(422, [
+            'message' => sprintf(
+                'Monthly CTO accrual limit of %g hours would be exceeded. Current accrual: %g hrs. Remaining capacity: %g hrs.',
+                CTO_MONTHLY_ACCRUAL_LIMIT,
+                $currentMonthlyTotal,
+                max(0, $remainingHours)
+            ),
+        ]);
+    }
+
+    return [
+        'employee_id' => (int) $employeeId,
+        'ot_date' => $otDateRaw,
+        'ot_hours' => number_format($otHours, 2, '.', ''),
+        'day_type' => $dayType,
+        'multiplier' => number_format($multiplier, 2, '.', ''),
+        'cto_hours_earned' => number_format($ctoHoursEarned, 2, '.', ''),
+        'accrual_month' => $accrualMonth,
+        'accrual_year' => $accrualYear,
+        'notes' => trim((string) ($payload['notes'] ?? '')),
+        'created_by' => filter_var($payload['created_by'] ?? null, FILTER_VALIDATE_INT) ?: null,
+    ];
+}
+
+function fetchCtoCreditsForEmployee(PDO $conn, int $employeeId): array
+{
+    $statement = $conn->prepare(
+        'SELECT * FROM `cto_credits` WHERE `employee_id` = :eid ORDER BY `ot_date` DESC, `credit_id` DESC'
+    );
+    $statement->execute(['eid' => $employeeId]);
+
+    return $statement->fetchAll();
+}
+
+function fetchCtoCreditsSummary(PDO $conn, int $employeeId): array
+{
+    $totalEarnedStmt = $conn->prepare(
+        'SELECT COALESCE(SUM(`cto_hours_earned`), 0) FROM `cto_credits` WHERE `employee_id` = :eid'
+    );
+    $totalEarnedStmt->execute(['eid' => $employeeId]);
+    $totalEarned = (float) $totalEarnedStmt->fetchColumn();
+
+    $usedApprovedStmt = $conn->prepare(
+        'SELECT COALESCE(SUM(`hours_applied`), 0) FROM `compensatory`
+         WHERE `employee_id` = :eid AND `status` = :approved'
+    );
+    $usedApprovedStmt->execute(['eid' => $employeeId, 'approved' => COMPENSATORY_STATUS_APPROVED]);
+    $usedApproved = (float) $usedApprovedStmt->fetchColumn();
+
+    $pendingStmt = $conn->prepare(
+        'SELECT COALESCE(SUM(`hours_applied`), 0) FROM `compensatory`
+         WHERE `employee_id` = :eid AND `status` = :pending'
+    );
+    $pendingStmt->execute(['eid' => $employeeId, 'pending' => COMPENSATORY_STATUS_PENDING]);
+    $pendingHours = (float) $pendingStmt->fetchColumn();
+
+    $now = new DateTimeImmutable('now');
+    $currentMonth = (int) $now->format('n');
+    $currentYear = (int) $now->format('Y');
+    $monthlyAccrued = getMonthlyAccruedHours($conn, $employeeId, $currentMonth, $currentYear);
+
+    return [
+        'total_earned' => round($totalEarned, 2),
+        'total_used' => round($usedApproved, 2),
+        'pending_hours' => round($pendingHours, 2),
+        'available_balance' => round($totalEarned - $usedApproved - $pendingHours, 2),
+        'monthly_accrued' => round($monthlyAccrued, 2),
+        'monthly_remaining' => round(max(0, CTO_MONTHLY_ACCRUAL_LIMIT - $monthlyAccrued), 2),
+        'monthly_limit' => CTO_MONTHLY_ACCRUAL_LIMIT,
+        'max_hours_per_request' => CTO_MAX_HOURS_PER_REQUEST,
+    ];
 }
 
 function fetchEmployeeProfileByEmail(PDO $conn, string $email): ?array
@@ -437,6 +657,18 @@ function validateCreatePayload(PDO $conn, array $payload): array
 
     calculateInclusiveDays($startDate, $endDate);
 
+    $balance = getTotalCtoBalance($conn, $employeeProfile['employee_record_id']);
+
+    if ($balance < (float) $hoursApplied) {
+        respond(422, [
+            'message' => sprintf(
+                'Insufficient CTO balance. Available: %g hrs. Requested: %s hrs.',
+                $balance,
+                $hoursApplied
+            ),
+        ]);
+    }
+
     return [
         'employee_id' => $employeeProfile['employee_record_id'],
         'end_date' => $endDate,
@@ -531,7 +763,12 @@ function fetchCompensatoryRequests(PDO $conn, bool $hasLegacyNameColumn, ?string
             `compensatory`.`rejected_at`,
             `compensatory`.`created_at`,
             {$approverDisplaySelect} AS `approved_by_name`,
-            {$rejectorDisplaySelect} AS `rejected_by_name`
+            {$rejectorDisplaySelect} AS `rejected_by_name`,
+            COALESCE((
+                SELECT SUM(`cto_credits`.`cto_hours_earned`)
+                FROM `cto_credits`
+                WHERE `cto_credits`.`employee_id` = `compensatory`.`employee_id`
+            ), 0) AS `total_hours_earned`
          FROM `compensatory`
          INNER JOIN `employees` ON `employees`.`id` = `compensatory`.`employee_id`
          INNER JOIN `divisions` ON `divisions`.`id` = `employees`.`division_id`
@@ -583,6 +820,72 @@ try {
     ensureCompensatoryTableExists($conn);
     $hasLegacyNameColumn = usersTableHasLegacyNameColumn($conn);
 
+    $action = trim((string) ($_GET['action'] ?? ''));
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'add_credit') {
+        $payload = validateCreditPayload($conn, parseJsonPayload());
+
+        $statement = $conn->prepare(
+            'INSERT INTO `cto_credits` (
+                `employee_id`, `ot_date`, `ot_hours`, `day_type`, `multiplier`,
+                `cto_hours_earned`, `accrual_month`, `accrual_year`, `notes`, `created_by`
+            ) VALUES (
+                :employee_id, :ot_date, :ot_hours, :day_type, :multiplier,
+                :cto_hours_earned, :accrual_month, :accrual_year, :notes, :created_by
+            )'
+        );
+        $statement->execute($payload);
+
+        $summary = fetchCtoCreditsSummary($conn, $payload['employee_id']);
+
+        respond(201, [
+            'message' => sprintf(
+                'CTO credit of %s hours recorded (OT: %s hrs × %s multiplier).',
+                $payload['cto_hours_earned'],
+                $payload['ot_hours'],
+                $payload['multiplier']
+            ),
+            'credit' => [
+                'credit_id' => (int) $conn->lastInsertId(),
+                'employee_id' => $payload['employee_id'],
+                'ot_date' => $payload['ot_date'],
+                'ot_hours' => $payload['ot_hours'],
+                'day_type' => $payload['day_type'],
+                'multiplier' => $payload['multiplier'],
+                'cto_hours_earned' => $payload['cto_hours_earned'],
+            ],
+            'balance' => $summary,
+        ]);
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'credits') {
+        $employeeIdParam = filter_var($_GET['employee_id'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($employeeIdParam === false || $employeeIdParam === null) {
+            respond(422, ['message' => 'A valid employee ID is required.']);
+        }
+
+        $credits = fetchCtoCreditsForEmployee($conn, $employeeIdParam);
+        $summary = fetchCtoCreditsSummary($conn, $employeeIdParam);
+
+        respond(200, [
+            'credits' => $credits,
+            'balance' => $summary,
+        ]);
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'balance') {
+        $employeeIdParam = filter_var($_GET['employee_id'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($employeeIdParam === false || $employeeIdParam === null) {
+            respond(422, ['message' => 'A valid employee ID is required.']);
+        }
+
+        respond(200, [
+            'balance' => fetchCtoCreditsSummary($conn, $employeeIdParam),
+        ]);
+    }
+
     switch ($_SERVER['REQUEST_METHOD']) {
         case 'GET':
             $employeeEmail = isset($_GET['employee_email'])
@@ -595,13 +898,21 @@ try {
                 ]);
             }
 
+            $employeeProfile = $employeeEmail ? fetchEmployeeProfileByEmail($conn, $employeeEmail) : null;
+            $balanceSummary = null;
+
+            if ($employeeProfile) {
+                $balanceSummary = fetchCtoCreditsSummary($conn, $employeeProfile['employee_record_id']);
+            }
+
             respond(200, [
-                'employee' => $employeeEmail ? fetchEmployeeProfileByEmail($conn, $employeeEmail) : null,
+                'employee' => $employeeProfile,
                 'compensatoryRequests' => fetchCompensatoryRequests(
                     $conn,
                     $hasLegacyNameColumn,
                     $employeeEmail ?: null
                 ),
+                'ctoBalance' => $balanceSummary,
             ]);
             break;
 

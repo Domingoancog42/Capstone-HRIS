@@ -511,7 +511,7 @@ export default function Table({
 
                 {canViewForm ? (
                   <RequestActionIconButton
-                    actionClassName="request-action-button request-action-form request-table-action-button"
+                    actionClassName="request-action-button request-action-form request-view-form-button request-table-action-button"
                     ariaLabel={formButtonTitle}
                     icon={FileText}
                     onClick={() => onViewForm(item)}

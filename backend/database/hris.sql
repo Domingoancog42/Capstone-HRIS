@@ -17,6 +17,51 @@ SET time_zone = "+00:00";
 /*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
 /*!40101 SET NAMES utf8mb4 */;
 
+CREATE DATABASE IF NOT EXISTS `hris`
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_general_ci;
+
+USE `hris`;
+
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS
+  `audit_logs`,
+  `backup_archives`,
+  `certificate_templates`,
+  `compensatory`,
+  `designations`,
+  `divisions`,
+  `dtr`,
+  `employees`,
+  `employee_certificates`,
+  `leave_balance`,
+  `leave_request`,
+  `leave_types`,
+  `messages`,
+  `loans`,
+  `loan_payments`,
+  `opcr_items`,
+  `opcr_records`,
+  `password_reset_codes`,
+  `pass_slips`,
+  `gsis`,
+  `phic`,
+  `hdmf`,
+  `tax`,
+  `other_deduction`,
+  `payroll`,
+  `payroll_deduction`,
+  `rewards`,
+  `roles`,
+  `role_permissions`,
+  `settings`,
+  `status`,
+  `travel_orders`,
+  `users`,
+  `user_password_metadata`,
+  `user_permissions`;
+SET FOREIGN_KEY_CHECKS = 1;
+
 --
 -- Database: `hris`
 --
@@ -424,96 +469,6 @@ CREATE TABLE `employee_certificates` (
 -- --------------------------------------------------------
 
 --
--- Table structure for table `gsis`
---
-
-CREATE TABLE `gsis` (
-  `gsis_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
-  `deduction_year` smallint(5) UNSIGNED NOT NULL,
-  `gsis` double NOT NULL DEFAULT 0,
-  `lr` double NOT NULL DEFAULT 0,
-  `emergency_loan` double NOT NULL DEFAULT 0,
-  `policy_loan` double NOT NULL DEFAULT 0,
-  `oul_1` double NOT NULL DEFAULT 0,
-  `oul_2` double NOT NULL DEFAULT 0,
-  `oul_loan_1` double NOT NULL DEFAULT 0,
-  `oul_loan_2` double NOT NULL DEFAULT 0,
-  `housing_loan` double NOT NULL DEFAULT 0,
-  `educational_loan` double NOT NULL DEFAULT 0,
-  `compute_loan` double NOT NULL DEFAULT 0,
-  `gfal` double NOT NULL DEFAULT 0,
-  `mpl` double NOT NULL DEFAULT 0,
-  `mpl_lite` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `gsis`
---
-
-INSERT INTO `gsis` (`gsis_id`, `employee_id`, `deduction_month`, `deduction_year`, `gsis`, `lr`, `emergency_loan`, `policy_loan`, `oul_1`, `oul_2`, `oul_loan_1`, `oul_loan_2`, `housing_loan`, `educational_loan`, `compute_loan`, `gfal`, `mpl`, `mpl_lite`, `created_at`, `updated_at`) VALUES
-(1, 2, 4, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(2, 1, 4, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(3, 3, 4, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-20 08:55:06', '2026-04-20 08:55:06'),
-(4, 4, 4, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(5, 5, 4, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(6, 3, 5, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(7, 2, 5, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(8, 4, 5, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 1, 5, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(10, 5, 5, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(11, 3, 12, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(12, 2, 12, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(13, 4, 12, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(14, 1, 12, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(15, 5, 12, 2026, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `hdmf`
---
-
-CREATE TABLE `hdmf` (
-  `hdmf_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
-  `deduction_year` smallint(5) UNSIGNED NOT NULL,
-  `hdmf` double NOT NULL DEFAULT 0,
-  `mpl` double NOT NULL DEFAULT 0,
-  `housing_loan` double NOT NULL DEFAULT 0,
-  `mp2` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `hdmf`
---
-
-INSERT INTO `hdmf` (`hdmf_id`, `employee_id`, `deduction_month`, `deduction_year`, `hdmf`, `mpl`, `housing_loan`, `mp2`, `created_at`, `updated_at`) VALUES
-(1, 2, 4, 2026, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(2, 1, 4, 2026, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(3, 3, 4, 2026, 0, 0, 0, 0, '2026-04-20 08:55:06', '2026-04-20 08:55:06'),
-(4, 4, 4, 2026, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(5, 5, 4, 2026, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(6, 3, 5, 2026, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(7, 2, 5, 2026, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(8, 4, 5, 2026, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 1, 5, 2026, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(10, 5, 5, 2026, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(11, 3, 12, 2026, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(12, 2, 12, 2026, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(13, 4, 12, 2026, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(14, 1, 12, 2026, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(15, 5, 12, 2026, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `leave_balance`
 --
 
@@ -753,50 +708,23 @@ INSERT INTO `opcr_records` (`id`, `owner_user_id`, `owner_employee_id`, `office_
 -- --------------------------------------------------------
 
 --
--- Table structure for table `other_deduction`
---
-
-CREATE TABLE `other_deduction` (
-  `other_deduction_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
-  `deduction_year` smallint(5) UNSIGNED NOT NULL,
-  `lbp_salary_loan` double NOT NULL DEFAULT 0,
-  `cola_disallowance` double NOT NULL DEFAULT 0,
-  `praise_disallowance` double NOT NULL DEFAULT 0,
-  `enp_mowel` double NOT NULL DEFAULT 0,
-  `ucpb_salary_loan` double NOT NULL DEFAULT 0,
-  `mgbea_10` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `other_deduction`
---
-
-INSERT INTO `other_deduction` (`other_deduction_id`, `employee_id`, `deduction_month`, `deduction_year`, `lbp_salary_loan`, `cola_disallowance`, `praise_disallowance`, `enp_mowel`, `ucpb_salary_loan`, `mgbea_10`, `created_at`, `updated_at`) VALUES
-(1, 2, 4, 2026, 0, 0, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(2, 1, 4, 2026, 0, 0, 0, 0, 0, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(3, 3, 4, 2026, 0, 0, 0, 0, 0, 0, '2026-04-20 08:55:06', '2026-04-20 08:55:06'),
-(4, 4, 4, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(5, 5, 4, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(6, 3, 5, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(7, 2, 5, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(8, 4, 5, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 1, 5, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(10, 5, 5, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(11, 3, 12, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(12, 2, 12, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(13, 4, 12, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(14, 1, 12, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(15, 5, 12, 2026, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `password_reset_codes`
 --
+
+
+CREATE TABLE `messages` (
+  `Message_ID` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `sender_id` int(10) UNSIGNED NOT NULL,
+  `receiver_id` int(10) UNSIGNED NOT NULL,
+  `message_text` text NOT NULL,
+  `is_read` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`Message_ID`),
+  KEY `idx_messages_sender_receiver_created` (`sender_id`,`receiver_id`,`created_at`),
+  KEY `idx_messages_receiver_read` (`receiver_id`,`is_read`),
+  KEY `idx_messages_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 
 CREATE TABLE `password_reset_codes` (
   `id` int(10) UNSIGNED NOT NULL,
@@ -839,102 +767,28 @@ INSERT INTO `pass_slips` (`ps_id`, `employee_id`, `pass_date`, `departure_time`,
 -- --------------------------------------------------------
 
 --
--- Table structure for table `payroll`
+-- Table structure for table `gsis`
 --
 
-CREATE TABLE `payroll` (
-  `payroll_id` int(10) UNSIGNED NOT NULL,
-  `payroll_month` tinyint(3) UNSIGNED NOT NULL,
-  `payroll_year` smallint(5) UNSIGNED NOT NULL,
-  `division_id` int(10) UNSIGNED DEFAULT NULL,
-  `period_start` date NOT NULL,
-  `period_end` date NOT NULL,
-  `generated_by_actor_id` int(10) UNSIGNED DEFAULT NULL,
-  `generated_by_actor_name` varchar(150) DEFAULT NULL,
-  `generated_by_actor_role` varchar(100) DEFAULT NULL,
-  `generated_at` datetime NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+CREATE TABLE `gsis` (
+  `gsis_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `gsis_type` enum('L&R','Emergency Loan','Policy Loan','GFAL','MPL','MPL LITE','CPL') NOT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  PRIMARY KEY (`gsis_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
--- Dumping data for table `payroll`
+-- Dumping data for table `gsis`
 --
 
-INSERT INTO `payroll` (`payroll_id`, `payroll_month`, `payroll_year`, `division_id`, `period_start`, `period_end`, `generated_by_actor_id`, `generated_by_actor_name`, `generated_by_actor_role`, `generated_at`, `created_at`, `updated_at`) VALUES
-(1, 4, 2026, 1, '2026-04-01', '2026-04-30', 1, 'admin', 'Admin', '2026-04-21 03:27:52', '2026-04-20 01:34:53', '2026-04-21 03:27:52'),
-(8, 5, 2026, 1, '2026-05-01', '2026-05-31', 1, 'admin', 'Admin', '2026-04-21 03:29:00', '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 12, 2026, 1, '2026-12-01', '2026-12-31', 1, 'admin', 'Admin', '2026-04-21 03:29:51', '2026-04-21 03:29:51', '2026-04-21 03:29:51');
-
--- --------------------------------------------------------
-
---
--- Table structure for table `payroll_deduction`
---
-
-CREATE TABLE `payroll_deduction` (
-  `payroll_deduction_id` int(10) UNSIGNED NOT NULL,
-  `payroll_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `gsis_id` int(10) UNSIGNED DEFAULT NULL,
-  `phic_id` int(10) UNSIGNED DEFAULT NULL,
-  `hdmf_id` int(10) UNSIGNED DEFAULT NULL,
-  `other_deduction_id` int(10) UNSIGNED DEFAULT NULL,
-  `tax_id` int(10) UNSIGNED DEFAULT NULL,
-  `basic_salary` double NOT NULL DEFAULT 0,
-  `pera` double NOT NULL DEFAULT 0,
-  `gsis` double NOT NULL DEFAULT 0,
-  `lr` double NOT NULL DEFAULT 0,
-  `emergency_loan` double NOT NULL DEFAULT 0,
-  `policy_loan` double NOT NULL DEFAULT 0,
-  `oul_1` double NOT NULL DEFAULT 0,
-  `oul_2` double NOT NULL DEFAULT 0,
-  `oul_loan_1` double NOT NULL DEFAULT 0,
-  `oul_loan_2` double NOT NULL DEFAULT 0,
-  `gsis_housing_loan` double NOT NULL DEFAULT 0,
-  `educational_loan` double NOT NULL DEFAULT 0,
-  `compute_loan` double NOT NULL DEFAULT 0,
-  `gfal` double NOT NULL DEFAULT 0,
-  `gsis_mpl` double NOT NULL DEFAULT 0,
-  `phic_premium` double NOT NULL DEFAULT 0,
-  `hdmf` double NOT NULL DEFAULT 0,
-  `hdmf_mpl` double NOT NULL DEFAULT 0,
-  `housing_loan` double NOT NULL DEFAULT 0,
-  `mp2` double NOT NULL DEFAULT 0,
-  `lbp_salary_loan` double NOT NULL DEFAULT 0,
-  `cola_disallowance` double NOT NULL DEFAULT 0,
-  `praise_disallowance` double NOT NULL DEFAULT 0,
-  `enp_mowel` double NOT NULL DEFAULT 0,
-  `ucpb_salary_loan` double NOT NULL DEFAULT 0,
-  `mgbea_10` double NOT NULL DEFAULT 0,
-  `wtax` double NOT NULL DEFAULT 0,
-  `total_compensation` double NOT NULL DEFAULT 0,
-  `total_deductions` double NOT NULL DEFAULT 0,
-  `net_pay` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `payroll_deduction`
---
-
-INSERT INTO `payroll_deduction` (`payroll_deduction_id`, `payroll_id`, `employee_id`, `gsis_id`, `phic_id`, `hdmf_id`, `other_deduction_id`, `tax_id`, `basic_salary`, `pera`, `gsis`, `lr`, `emergency_loan`, `policy_loan`, `oul_1`, `oul_2`, `oul_loan_1`, `oul_loan_2`, `gsis_housing_loan`, `educational_loan`, `compute_loan`, `gfal`, `gsis_mpl`, `phic_premium`, `hdmf`, `hdmf_mpl`, `housing_loan`, `mp2`, `lbp_salary_loan`, `cola_disallowance`, `praise_disallowance`, `enp_mowel`, `ucpb_salary_loan`, `mgbea_10`, `wtax`, `total_compensation`, `total_deductions`, `net_pay`, `created_at`, `updated_at`) VALUES
-(22, 1, 3, 3, 3, 3, 3, 3, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:27:52', '2026-04-21 03:27:52'),
-(23, 1, 2, 1, 1, 1, 1, 1, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:27:52', '2026-04-21 03:27:52'),
-(24, 1, 4, 4, 4, 4, 4, 4, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:27:52', '2026-04-21 03:27:52'),
-(25, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:27:52', '2026-04-21 03:27:52'),
-(26, 1, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:27:52', '2026-04-21 03:27:52'),
-(27, 8, 3, 6, 6, 6, 6, 6, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(28, 8, 2, 7, 7, 7, 7, 7, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(29, 8, 4, 8, 8, 8, 8, 8, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(30, 8, 1, 9, 9, 9, 9, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(31, 8, 5, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(32, 9, 3, 11, 11, 11, 11, 11, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(33, 9, 2, 12, 12, 12, 12, 12, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(34, 9, 4, 13, 13, 13, 13, 13, 10000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 0, 12000, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(35, 9, 1, 14, 14, 14, 14, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(36, 9, 5, 15, 15, 15, 15, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
+INSERT INTO `gsis` (`gsis_type`, `amount`) VALUES
+('L&R', 1500.00),
+('Emergency Loan', 2000.00),
+('Policy Loan', 3000.00),
+('GFAL', 5000.00),
+('MPL', 2500.00),
+('MPL LITE', 1200.00),
+('CPL', 1800.00);
 
 -- --------------------------------------------------------
 
@@ -943,35 +797,156 @@ INSERT INTO `payroll_deduction` (`payroll_deduction_id`, `payroll_id`, `employee
 --
 
 CREATE TABLE `phic` (
-  `phic_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
-  `deduction_year` smallint(5) UNSIGNED NOT NULL,
-  `premium` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+  `phic_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `contribution` decimal(10,2) NOT NULL,
+  PRIMARY KEY (`phic_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `phic`
 --
 
-INSERT INTO `phic` (`phic_id`, `employee_id`, `deduction_month`, `deduction_year`, `premium`, `created_at`, `updated_at`) VALUES
-(1, 2, 4, 2026, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(2, 1, 4, 2026, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(3, 3, 4, 2026, 0, '2026-04-20 08:55:06', '2026-04-20 08:55:06'),
-(4, 4, 4, 2026, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(5, 5, 4, 2026, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(6, 3, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(7, 2, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(8, 4, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 1, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(10, 5, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(11, 3, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(12, 2, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(13, 4, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(14, 1, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(15, 5, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
+INSERT INTO `phic` (`contribution`) VALUES
+(500.00),
+(750.00),
+(1000.00);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `hdmf`
+--
+
+CREATE TABLE `hdmf` (
+  `hdmf_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `hdmf_type` enum('PREMIUM','MPL','CALAMITY LOAN','HOUSING LOAN','MP2') NOT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  PRIMARY KEY (`hdmf_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `hdmf`
+--
+
+INSERT INTO `hdmf` (`hdmf_type`, `amount`) VALUES
+('PREMIUM', 200.00),
+('MPL', 1500.00),
+('CALAMITY LOAN', 3000.00),
+('HOUSING LOAN', 5000.00),
+('MP2', 1000.00);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `tax`
+--
+
+CREATE TABLE `tax` (
+  `tax_id` int(10) UNSIGNED NOT NULL,
+  `employee_id` int(10) UNSIGNED NOT NULL,
+  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
+  `deduction_year` smallint(5) UNSIGNED NOT NULL,
+  `wtax` double NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `other_deduction`
+--
+
+CREATE TABLE `other_deduction` (
+  `other_deduction_id` int(10) UNSIGNED NOT NULL,
+  `employee_id` int(10) UNSIGNED NOT NULL,
+  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
+  `deduction_year` smallint(5) UNSIGNED NOT NULL,
+  `lbp_salary_loan` double NOT NULL DEFAULT 0,
+  `cola_disallowance` double NOT NULL DEFAULT 0,
+  `praise_disallowance` double NOT NULL DEFAULT 0,
+  `enp_mowel` double NOT NULL DEFAULT 0,
+  `ucpb_salary_loan` double NOT NULL DEFAULT 0,
+  `mgbea_10` double NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll`
+--
+
+CREATE TABLE `payroll` (
+  `payroll_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `batch_id` varchar(36) DEFAULT NULL,
+  `batch_seq` int(10) UNSIGNED DEFAULT NULL,
+  `employee_id` int(10) UNSIGNED NOT NULL,
+  `daily_rate` decimal(10,2) NOT NULL,
+  `period_start` date NOT NULL,
+  `period_end` date NOT NULL,
+  `gross_pay` decimal(10,2) NOT NULL,
+  `net_pay` decimal(10,2) NOT NULL,
+  `status` enum('Draft','Approved','Released') NOT NULL DEFAULT 'Draft',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`payroll_id`),
+  KEY `idx_payroll_batch_id` (`batch_id`),
+  KEY `idx_payroll_batch_seq` (`batch_seq`),
+  KEY `idx_payroll_employee_id` (`employee_id`),
+  KEY `idx_payroll_period` (`period_start`,`period_end`),
+  KEY `idx_payroll_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_deduction`
+--
+
+CREATE TABLE `payroll_deduction` (
+  `deduction_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `payroll_id` int(10) UNSIGNED NOT NULL,
+  `gsis_id` int(10) UNSIGNED DEFAULT NULL,
+  `phic_id` int(10) UNSIGNED DEFAULT NULL,
+  `hdmf_id` int(10) UNSIGNED DEFAULT NULL,
+  `lr` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `emergency_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `policy_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `oul_1` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `oul_2` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `oul_loan_1` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `oul_loan_2` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `gsis_housing_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `educational_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `compute_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `gfal` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `gsis_mpl` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `gsis_mpl_lite` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `cpl` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `hdmf_mpl` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `hdmf_calamity_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `housing_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `mp2` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `lbp_salary_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `cola_disallowance` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `praise_disallowance` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `enp_mowel` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `ucpb_salary_loan` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `mgbea_10` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `total_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `remarks` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`deduction_id`),
+  KEY `idx_payroll_deduction_payroll_id` (`payroll_id`),
+  KEY `idx_payroll_deduction_phic_id` (`phic_id`),
+  KEY `idx_payroll_deduction_gsis_id` (`gsis_id`),
+  KEY `idx_payroll_deduction_hdmf_id` (`hdmf_id`),
+  CONSTRAINT `fk_pd_payroll` FOREIGN KEY (`payroll_id`) REFERENCES `payroll` (`payroll_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_pd_phic` FOREIGN KEY (`phic_id`) REFERENCES `phic` (`phic_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_pd_gsis` FOREIGN KEY (`gsis_id`) REFERENCES `gsis` (`gsis_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_pd_hdmf` FOREIGN KEY (`hdmf_id`) REFERENCES `hdmf` (`hdmf_id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -1276,43 +1251,6 @@ INSERT INTO `status` (`id`, `name`, `created_at`) VALUES
 -- --------------------------------------------------------
 
 --
--- Table structure for table `tax`
---
-
-CREATE TABLE `tax` (
-  `tax_id` int(10) UNSIGNED NOT NULL,
-  `employee_id` int(10) UNSIGNED NOT NULL,
-  `deduction_month` tinyint(3) UNSIGNED NOT NULL,
-  `deduction_year` smallint(5) UNSIGNED NOT NULL,
-  `wtax` double NOT NULL DEFAULT 0,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- Dumping data for table `tax`
---
-
-INSERT INTO `tax` (`tax_id`, `employee_id`, `deduction_month`, `deduction_year`, `wtax`, `created_at`, `updated_at`) VALUES
-(1, 2, 4, 2026, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(2, 1, 4, 2026, 0, '2026-04-20 01:34:53', '2026-04-20 01:34:53'),
-(3, 3, 4, 2026, 0, '2026-04-20 08:55:06', '2026-04-20 08:55:06'),
-(4, 4, 4, 2026, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(5, 5, 4, 2026, 0, '2026-04-21 03:13:26', '2026-04-21 03:13:26'),
-(6, 3, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(7, 2, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(8, 4, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(9, 1, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(10, 5, 5, 2026, 0, '2026-04-21 03:29:00', '2026-04-21 03:29:00'),
-(11, 3, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(12, 2, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(13, 4, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(14, 1, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51'),
-(15, 5, 12, 2026, 0, '2026-04-21 03:29:51', '2026-04-21 03:29:51');
-
--- --------------------------------------------------------
-
---
 -- Table structure for table `travel_orders`
 --
 
@@ -1504,22 +1442,6 @@ ALTER TABLE `employee_certificates`
   ADD KEY `idx_employee_certificates_template_id` (`template_id`);
 
 --
--- Indexes for table `gsis`
---
-ALTER TABLE `gsis`
-  ADD PRIMARY KEY (`gsis_id`),
-  ADD UNIQUE KEY `uniq_gsis_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
-  ADD KEY `idx_gsis_deduction_period` (`deduction_year`,`deduction_month`);
-
---
--- Indexes for table `hdmf`
---
-ALTER TABLE `hdmf`
-  ADD PRIMARY KEY (`hdmf_id`),
-  ADD UNIQUE KEY `uniq_hdmf_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
-  ADD KEY `idx_hdmf_deduction_period` (`deduction_year`,`deduction_month`);
-
---
 -- Indexes for table `leave_balance`
 --
 ALTER TABLE `leave_balance`
@@ -1582,14 +1504,6 @@ ALTER TABLE `opcr_records`
   ADD KEY `idx_opcr_records_fiscal_year` (`fiscal_year`);
 
 --
--- Indexes for table `other_deduction`
---
-ALTER TABLE `other_deduction`
-  ADD PRIMARY KEY (`other_deduction_id`),
-  ADD UNIQUE KEY `uniq_other_deduction_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
-  ADD KEY `idx_other_deduction_period` (`deduction_year`,`deduction_month`);
-
---
 -- Indexes for table `password_reset_codes`
 --
 ALTER TABLE `password_reset_codes`
@@ -1608,35 +1522,20 @@ ALTER TABLE `pass_slips`
   ADD KEY `idx_pass_slips_rejected_by` (`rejected_by`);
 
 --
--- Indexes for table `payroll`
+-- Indexes for table `tax`
 --
-ALTER TABLE `payroll`
-  ADD PRIMARY KEY (`payroll_id`),
-  ADD UNIQUE KEY `uniq_payroll_period_division` (`payroll_year`,`payroll_month`,`division_id`),
-  ADD KEY `idx_payroll_generated_at` (`generated_at`),
-  ADD KEY `idx_payroll_division_id` (`division_id`),
-  ADD KEY `idx_payroll_generated_by_actor_id` (`generated_by_actor_id`);
+ALTER TABLE `tax`
+  ADD PRIMARY KEY (`tax_id`),
+  ADD UNIQUE KEY `uniq_tax_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
+  ADD KEY `idx_tax_deduction_period` (`deduction_year`,`deduction_month`);
 
 --
--- Indexes for table `payroll_deduction`
+-- Indexes for table `other_deduction`
 --
-ALTER TABLE `payroll_deduction`
-  ADD PRIMARY KEY (`payroll_deduction_id`),
-  ADD UNIQUE KEY `uniq_payroll_deduction_payroll_employee` (`payroll_id`,`employee_id`),
-  ADD KEY `idx_payroll_deduction_employee_id` (`employee_id`),
-  ADD KEY `idx_payroll_deduction_gsis_id` (`gsis_id`),
-  ADD KEY `idx_payroll_deduction_phic_id` (`phic_id`),
-  ADD KEY `idx_payroll_deduction_hdmf_id` (`hdmf_id`),
-  ADD KEY `idx_payroll_deduction_other_deduction_id` (`other_deduction_id`),
-  ADD KEY `idx_payroll_deduction_tax_id` (`tax_id`);
-
---
--- Indexes for table `phic`
---
-ALTER TABLE `phic`
-  ADD PRIMARY KEY (`phic_id`),
-  ADD UNIQUE KEY `uniq_phic_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
-  ADD KEY `idx_phic_deduction_period` (`deduction_year`,`deduction_month`);
+ALTER TABLE `other_deduction`
+  ADD PRIMARY KEY (`other_deduction_id`),
+  ADD UNIQUE KEY `uniq_other_deduction_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
+  ADD KEY `idx_other_deduction_period` (`deduction_year`,`deduction_month`);
 
 --
 -- Indexes for table `rewards`
@@ -1675,14 +1574,6 @@ ALTER TABLE `settings`
 ALTER TABLE `status`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uniq_status_name` (`name`);
-
---
--- Indexes for table `tax`
---
-ALTER TABLE `tax`
-  ADD PRIMARY KEY (`tax_id`),
-  ADD UNIQUE KEY `uniq_tax_employee_period` (`employee_id`,`deduction_year`,`deduction_month`),
-  ADD KEY `idx_tax_deduction_period` (`deduction_year`,`deduction_month`);
 
 --
 -- Indexes for table `travel_orders`
@@ -1778,18 +1669,6 @@ ALTER TABLE `employee_certificates`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
--- AUTO_INCREMENT for table `gsis`
---
-ALTER TABLE `gsis`
-  MODIFY `gsis_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
-
---
--- AUTO_INCREMENT for table `hdmf`
---
-ALTER TABLE `hdmf`
-  MODIFY `hdmf_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
-
---
 -- AUTO_INCREMENT for table `leave_balance`
 --
 ALTER TABLE `leave_balance`
@@ -1832,12 +1711,6 @@ ALTER TABLE `opcr_records`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
--- AUTO_INCREMENT for table `other_deduction`
---
-ALTER TABLE `other_deduction`
-  MODIFY `other_deduction_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
-
---
 -- AUTO_INCREMENT for table `password_reset_codes`
 --
 ALTER TABLE `password_reset_codes`
@@ -1850,22 +1723,16 @@ ALTER TABLE `pass_slips`
   MODIFY `ps_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
--- AUTO_INCREMENT for table `payroll`
+-- AUTO_INCREMENT for table `tax`
 --
-ALTER TABLE `payroll`
-  MODIFY `payroll_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+ALTER TABLE `tax`
+  MODIFY `tax_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
--- AUTO_INCREMENT for table `payroll_deduction`
+-- AUTO_INCREMENT for table `other_deduction`
 --
-ALTER TABLE `payroll_deduction`
-  MODIFY `payroll_deduction_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=37;
-
---
--- AUTO_INCREMENT for table `phic`
---
-ALTER TABLE `phic`
-  MODIFY `phic_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
+ALTER TABLE `other_deduction`
+  MODIFY `other_deduction_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `rewards`
@@ -1890,12 +1757,6 @@ ALTER TABLE `role_permissions`
 --
 ALTER TABLE `status`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
-
---
--- AUTO_INCREMENT for table `tax`
---
-ALTER TABLE `tax`
-  MODIFY `tax_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- AUTO_INCREMENT for table `travel_orders`
@@ -1954,18 +1815,6 @@ ALTER TABLE `employee_certificates`
   ADD CONSTRAINT `fk_employee_certificates_template_id` FOREIGN KEY (`template_id`) REFERENCES `certificate_templates` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
--- Constraints for table `gsis`
---
-ALTER TABLE `gsis`
-  ADD CONSTRAINT `fk_gsis_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
--- Constraints for table `hdmf`
---
-ALTER TABLE `hdmf`
-  ADD CONSTRAINT `fk_hdmf_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
 -- Constraints for table `leave_balance`
 --
 ALTER TABLE `leave_balance`
@@ -2006,12 +1855,6 @@ ALTER TABLE `opcr_records`
   ADD CONSTRAINT `fk_opcr_records_owner_user_id` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
--- Constraints for table `other_deduction`
---
-ALTER TABLE `other_deduction`
-  ADD CONSTRAINT `fk_other_deduction_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
 -- Constraints for table `password_reset_codes`
 --
 ALTER TABLE `password_reset_codes`
@@ -2026,29 +1869,16 @@ ALTER TABLE `pass_slips`
   ADD CONSTRAINT `fk_pass_slips_rejected_by` FOREIGN KEY (`rejected_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
--- Constraints for table `payroll`
+-- Constraints for table `tax`
 --
-ALTER TABLE `payroll`
-  ADD CONSTRAINT `fk_payroll_division_id` FOREIGN KEY (`division_id`) REFERENCES `divisions` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_generated_by_actor_id` FOREIGN KEY (`generated_by_actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE `tax`
+  ADD CONSTRAINT `fk_tax_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
--- Constraints for table `payroll_deduction`
+-- Constraints for table `other_deduction`
 --
-ALTER TABLE `payroll_deduction`
-  ADD CONSTRAINT `fk_payroll_deduction_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_gsis_id` FOREIGN KEY (`gsis_id`) REFERENCES `gsis` (`gsis_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_hdmf_id` FOREIGN KEY (`hdmf_id`) REFERENCES `hdmf` (`hdmf_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_other_deduction_id` FOREIGN KEY (`other_deduction_id`) REFERENCES `other_deduction` (`other_deduction_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_payroll_id` FOREIGN KEY (`payroll_id`) REFERENCES `payroll` (`payroll_id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_phic_id` FOREIGN KEY (`phic_id`) REFERENCES `phic` (`phic_id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_payroll_deduction_tax_id` FOREIGN KEY (`tax_id`) REFERENCES `tax` (`tax_id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
---
--- Constraints for table `phic`
---
-ALTER TABLE `phic`
-  ADD CONSTRAINT `fk_phic_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `other_deduction`
+  ADD CONSTRAINT `fk_other_deduction_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `rewards`
@@ -2062,12 +1892,6 @@ ALTER TABLE `rewards`
 --
 ALTER TABLE `role_permissions`
   ADD CONSTRAINT `fk_role_permissions_role_id` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
---
--- Constraints for table `tax`
---
-ALTER TABLE `tax`
-  ADD CONSTRAINT `fk_tax_employee_id` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `travel_orders`

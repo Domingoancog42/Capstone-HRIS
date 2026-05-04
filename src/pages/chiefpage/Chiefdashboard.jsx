@@ -24,6 +24,7 @@ import useRolePermissions from '../../hooks/useRolePermissions';
 import ChiefProfile from '../profile/ChiefProfile';
 import CompOffRequestPage from './CompOffRequestPage';
 import LeaveRequestPage from './LeaveRequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
 import Loan from '../Modules/loan/Loan';
 import GeneratePayslipsPage from '../Modules/payroll/GeneratePayslipsPage';
@@ -52,21 +53,32 @@ const sidebarItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/chiefpage/dashboard' },
   { icon: UserRound, label: 'My Profile', path: '/chiefpage/profile' },
   { icon: ClipboardList, label: 'Service Record', path: '/chiefpage/service-record' },
-  { icon: Calendar, label: 'File Leave', path: '/chiefpage/request' },
   {
-    icon: Plane,
-    label: 'File Travel Order',
-    path: '/chiefpage/request/travel-orders',
-  },
-  {
-    icon: FileText,
-    label: 'File Pass Slips',
-    path: '/chiefpage/request/pass-slips',
-  },
-  {
-    icon: Clock3,
-    label: 'File Compensatory',
-    path: '/chiefpage/request/comp-time-off',
+    icon: ClipboardList,
+    label: 'My Request',
+    children: [
+      { icon: Calendar, label: 'File Leave', path: '/chiefpage/request' },
+      {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/chiefpage/request/leave-monetization',
+      },
+      {
+        icon: Plane,
+        label: 'File Travel Order',
+        path: '/chiefpage/request/travel-orders',
+      },
+      {
+        icon: FileText,
+        label: 'File Pass Slips',
+        path: '/chiefpage/request/pass-slips',
+      },
+      {
+        icon: Clock3,
+        label: 'File Compensatory',
+        path: '/chiefpage/request/comp-time-off',
+      },
+    ],
   },
   { icon: FileText, label: 'OPCR', path: '/chiefpage/opcr' },
   { icon: Calendar, label: 'DTR', path: '/chiefpage/dtr' },
@@ -102,6 +114,7 @@ const chiefFeaturePages = {
   'Create Payroll': PayrollPage,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   'Generate Payslips': GeneratePayslipsPage,

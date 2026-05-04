@@ -835,28 +835,6 @@ export default function LeaveMonetization({ user }) {
         </div>
       </div>
 
-      <div className="payroll-summary-grid">
-        <article className="dashboard-card payroll-summary-card dashboard-card-primary">
-          <p className="dashboard-card-label">Pending</p>
-          <h2>{Number(summary.pending_count || 0)}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">Approved</p>
-          <h2>{Number(summary.approved_count || 0)}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">For Release</p>
-          <h2>{formatCurrency(summary.total_payable_amount)}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">Released</p>
-          <h2>{formatCurrency(summary.released_amount)}</h2>
-        </article>
-      </div>
-
       <section className="payroll-control-card">
         <div className="payroll-control-copy">
           <h3>{showArchived ? 'Archived requests' : 'Monetization requests'}</h3>

@@ -25,6 +25,7 @@ import EmployeeProfile from '../profile/EmployeeProfile';
 import CompOffRequestPage from './CompOffRequestPage';
 import IPCR from './IPCR';
 import LeaveRequestPage from './LeaveRequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import ServiceRecordPage from '../service-record/ServiceRecordPage';
 import MyLeaveBalance from '../Modules/leavebalance/MyLeaveBalance';
 import EmployeePayslipModalPage from '../Modules/payroll/EmployeePayslipModalPage';
@@ -47,21 +48,32 @@ const sidebarItems = [
   { icon: UserRound, label: 'My Profile', path: '/employeepage/profile' },
   { icon: ClipboardList, label: 'Service Record', path: '/employeepage/service-record' },
   { icon: Users, label: 'User Management', path: '/employeepage/usermanagement' },
-  { icon: Calendar, label: 'File Leave', path: '/employeepage/request' },
   {
-    icon: Plane,
-    label: 'File Travel Order',
-    path: '/employeepage/request/travel-orders',
-  },
-  {
-    icon: FileText,
-    label: 'File Pass Slips',
-    path: '/employeepage/request/pass-slips',
-  },
-  {
-    icon: Clock3,
-    label: 'File Compensatory',
-    path: '/employeepage/request/comp-time-off',
+    icon: ClipboardList,
+    label: 'My Request',
+    children: [
+      { icon: Calendar, label: 'File Leave', path: '/employeepage/request' },
+      {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/employeepage/request/leave-monetization',
+      },
+      {
+        icon: Plane,
+        label: 'File Travel Order',
+        path: '/employeepage/request/travel-orders',
+      },
+      {
+        icon: FileText,
+        label: 'File Pass Slips',
+        path: '/employeepage/request/pass-slips',
+      },
+      {
+        icon: Clock3,
+        label: 'File Compensatory',
+        path: '/employeepage/request/comp-time-off',
+      },
+    ],
   },
   { icon: FileText, label: 'IPCR', path: '/employeepage/ipcr' },
   { icon: Calendar, label: 'DTR', path: '/employeepage/dtr' },
@@ -73,6 +85,7 @@ const employeeFeaturePages = {
   DTR: DTRPage,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   IPCR,

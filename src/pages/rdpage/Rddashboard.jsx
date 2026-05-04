@@ -25,6 +25,7 @@ import useRolePermissions from '../../hooks/useRolePermissions';
 import CompTimeOffPage from '../Modules/request/CompTimeOffPage';
 import PassSlipsPage from '../Modules/request/PassSlipsPage';
 import RequestPage from '../Modules/request/RequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import TravelOrdersPage from '../Modules/request/TravelOrdersPage';
 import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
 import Loan from '../Modules/loan/Loan';
@@ -57,10 +58,21 @@ const sidebarItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/rdpage/dashboard' },
   { icon: UserRound, label: 'My Profile', path: '/rdpage/profile' },
   { icon: ClipboardList, label: 'Service Record', path: '/rdpage/service-record' },
-  { icon: Calendar, label: 'File Leave', path: '/rdpage/request' },
-  { icon: Plane, label: 'File Travel Order', path: '/rdpage/request/travel-orders' },
-  { icon: FileText, label: 'File Pass Slips', path: '/rdpage/request/pass-slips' },
-  { icon: Clock3, label: 'File Compensatory', path: '/rdpage/request/comp-time-off' },
+  {
+    icon: ClipboardList,
+    label: 'My Request',
+    children: [
+      { icon: Calendar, label: 'File Leave', path: '/rdpage/request' },
+      {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/rdpage/request/leave-monetization',
+      },
+      { icon: Plane, label: 'File Travel Order', path: '/rdpage/request/travel-orders' },
+      { icon: FileText, label: 'File Pass Slips', path: '/rdpage/request/pass-slips' },
+      { icon: Clock3, label: 'File Compensatory', path: '/rdpage/request/comp-time-off' },
+    ],
+  },
   { icon: FileText, label: 'OPCR', path: '/rdpage/opcr' },
   { icon: Calendar, label: 'DTR', path: '/rdpage/dtr' },
   {
@@ -112,6 +124,7 @@ const regionalDirectorFeaturePages = {
   'Create Payroll': PayrollPage,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   'Generate Payslips': GeneratePayslipsPage,

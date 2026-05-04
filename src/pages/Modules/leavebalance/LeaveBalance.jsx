@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Eye, Pencil, Plus, Search, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Eye, Pencil, Plus, Search, X } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '../../../services/api';
 
@@ -790,46 +790,31 @@ export default function LeaveBalance({ user }) {
           </table>
         </div>
 
-        {totalPages > 1 && (
-          <div className="payroll-pagination">
-            <div className="payroll-pagination-info">
-              Showing {(currentPage - 1) * rowsPerPage + 1} to{' '}
-              {Math.min(currentPage * rowsPerPage, filteredBalances.length)} of{' '}
-              {filteredBalances.length} records
-            </div>
+        {!isLoading && filteredBalances.length > 0 && (
+          <div className="payroll-pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '12px 18px' }}>
+            <button
+              className="user-action-button"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+              type="button"
+              style={{ minWidth: 'auto', padding: '6px 14px', fontSize: '0.85rem' }}
+            >
+              Prev
+            </button>
 
-            <div className="payroll-pagination-controls">
-              <button
-                className="user-action-button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                type="button"
-              >
-                <ChevronLeft size={16} strokeWidth={2.2} />
-              </button>
+            <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.25rem', userSelect: 'none' }}>
+              Page {currentPage} of {totalPages || 1}
+            </span>
 
-              <div className="payroll-pagination-pages">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                  <button
-                    className={`payroll-pagination-page${currentPage === page ? ' is-active' : ''}`}
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
-                    type="button"
-                  >
-                    {page}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                className="user-action-button"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-                type="button"
-              >
-                <ChevronRight size={16} strokeWidth={2.2} />
-              </button>
-            </div>
+            <button
+              className="user-action-button"
+              disabled={currentPage === totalPages || totalPages === 0}
+              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+              type="button"
+              style={{ minWidth: 'auto', padding: '6px 14px', fontSize: '0.85rem' }}
+            >
+              Next
+            </button>
           </div>
         )}
       </section>

@@ -143,6 +143,19 @@ function validateDate(string $value, string $label): string
     return $trimmedValue;
 }
 
+function validateDateIsNotPast(string $value, string $label): void
+{
+    $timezone = new DateTimeZone('Asia/Manila');
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $timezone);
+    $today = new DateTimeImmutable('today', $timezone);
+
+    if ($date && $date < $today) {
+        respond(422, [
+            'message' => sprintf('%s cannot be earlier than today.', $label),
+        ]);
+    }
+}
+
 function calculateTravelDays(string $startDate, string $endDate): int
 {
     $start = new DateTimeImmutable($startDate);
@@ -406,6 +419,9 @@ function validateCreatePayload(PDO $conn, array $payload): array
     $remarks = normalizeOptionalString($payload, 'remarks', 5000);
     $startDate = validateDate((string) ($payload['start_date'] ?? ''), 'Start date');
     $endDate = validateDate((string) ($payload['end_date'] ?? ''), 'End date');
+
+    validateDateIsNotPast($startDate, 'Start date');
+    validateDateIsNotPast($endDate, 'End date');
 
     if ($employeeId === false && ($employeeEmail === '' || !filter_var($employeeEmail, FILTER_VALIDATE_EMAIL))) {
         respond(422, [

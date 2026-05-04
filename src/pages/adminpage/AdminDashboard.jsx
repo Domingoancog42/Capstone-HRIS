@@ -10,6 +10,7 @@ import {
   FileText,
   HandCoins,
   LayoutDashboard,
+  MessageSquareText,
   Plane,
   Settings,
   ShieldCheck,
@@ -45,8 +46,8 @@ import IPCRForm from '../../components/UI/IPCRForm';
 import LeaveBalance from '../Modules/leavebalance/LeaveBalance';
 import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
 import Loan from '../Modules/loan/Loan';
+import MessagesPage from '../Modules/messages/MessagesPage';
 import GeneratePayslipsPage from '../Modules/payroll/GeneratePayslipsPage';
-import PayrollHistoryPage from '../Modules/payroll/PayrollHistoryPage';
 import PayrollPage from '../Modules/payroll/PayrollPage';
 import CertificateDesigner from '../Modules/rewards/CertificateDesigner';
 import CreateReward from '../Modules/rewards/CreateReward';
@@ -57,6 +58,7 @@ import PassSlipsPage from '../Modules/request/PassSlipsPage';
 import RecognitionFeed from '../Modules/rewards/RecognitionFeed';
 import ReportPage from '../Modules/report/ReportPage';
 import RequestPage from '../Modules/request/RequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import TravelOrdersPage from '../Modules/request/TravelOrdersPage';
 import OPCRPage from '../Modules/Performance/OPCRPage';
 import AdminSettingsPage from '../Modules/settings/admin_settings';
@@ -70,12 +72,11 @@ import TravelOrderRequestPage from './TravelOrderRequestPage';
 import AdminDashboardDetailPage from './AdminDashboardDetailPage';
 import UserManagement from './UserManagement';
 import AdminProfile from '../profile/AdminProfile';
-import ServiceRecordPage from '../service-record/ServiceRecordPage';
 
 const adminSidebarItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard', group: 'Main' },
   { icon: UserRound, label: 'My Profile', path: '/dashboard/profile', group: 'Main' },
-  { icon: ClipboardList, label: 'Service Record', path: '/dashboard/service-record', group: 'Main' },
+  { icon: MessageSquareText, label: 'Messages', path: '/dashboard/messages', group: 'Main' },
   {
     icon: Users,
     label: 'User Management',
@@ -113,6 +114,11 @@ const adminSidebarItems = [
     children: [
       { icon: Calendar, label: 'File Leave', path: '/dashboard/my-request' },
       {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/dashboard/my-request/leave-monetization',
+      },
+      {
         icon: Plane,
         label: 'File Travel Order',
         path: '/dashboard/my-request/travel-orders',
@@ -147,7 +153,6 @@ const adminSidebarItems = [
     group: 'Masterfiles',
     children: [
       { icon: CreditCard, label: 'Create Payroll', path: '/dashboard/payroll' },
-      { icon: FileText, label: 'Payroll History', path: '/dashboard/payroll-history' },
       { icon: FileText, label: 'Generate Payslips', path: '/dashboard/generate-payslips' },
       { icon: HandCoins, label: 'Loan Management', path: '/dashboard/loan' },
       { icon: Wallet, label: 'Leave Monetization', path: '/dashboard/leave-monetization' },
@@ -203,15 +208,15 @@ const adminFeaturePages = {
   Employees: EmployeeManagement,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   'Leave Balance': LeaveBalance,
   'Leave Requests': RequestPage,
   'Create Payroll': PayrollPage,
-  'Payroll History': PayrollHistoryPage,
   'Generate Payslips': GeneratePayslipsPage,
+  Messages: MessagesPage,
   'My Profile': AdminProfile,
-  'Service Record': ServiceRecordPage,
   'Pass Slips': PassSlipsPage,
   Permission: PermissionManagement,
   Report: ReportPage,
@@ -315,7 +320,6 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
   const isDesignationSettingsRoute = location.pathname.startsWith('/dashboard/settings/designation');
   const isRoleSettingsRoute = location.pathname.startsWith('/dashboard/settings/roles');
   const isLeaveTypesSettingsRoute = location.pathname.startsWith('/dashboard/settings/leave-types');
-  const isDeductionSettingsRoute = location.pathname.startsWith('/dashboard/settings/deductions');
   const isSecuritySettingsRoute = location.pathname.startsWith('/dashboard/settings/security');
   const isTwoFactorSettingsRoute = location.pathname.startsWith('/dashboard/settings/two-factor');
   const isMathCaptchaSettingsRoute = location.pathname.startsWith('/dashboard/settings/math-captcha');
@@ -355,8 +359,6 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
       ? 'Roles'
     : isLeaveTypesSettingsRoute
       ? 'Leave Types'
-    : isDeductionSettingsRoute
-      ? 'Deductions'
     : isSecuritySettingsRoute
       ? 'Security Settings'
     : isTwoFactorSettingsRoute
@@ -406,6 +408,12 @@ export default function AdminDashboard({ onLogout, onUserUpdate, user }) {
   useEffect(() => {
     if (location.pathname === REWARDS_BASE_PATH) {
       navigate(rewardsModuleViews[0].path, { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/dashboard/service-record')) {
+      navigate('/dashboard', { replace: true });
     }
   }, [location.pathname, navigate]);
 

@@ -126,6 +126,11 @@ const BACKUP_TABLE_METADATA = [
         'description' => 'Pass slip requests and review history.',
         'label' => 'Pass Slips',
     ],
+    'messages' => [
+        'category' => 'Requests & Attendance',
+        'description' => 'User-to-user conversation records from the Message module.',
+        'label' => 'Messages',
+    ],
     'payroll' => [
         'category' => 'Finance & Payroll',
         'description' => 'Payroll runs grouped by period and division.',

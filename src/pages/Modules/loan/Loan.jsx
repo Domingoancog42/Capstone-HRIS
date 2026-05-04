@@ -365,21 +365,6 @@ export default function Loan({ user }) {
     [loans],
   );
 
-  const loanSummary = useMemo(
-    () => ({
-      activeCount: loansForCurrentView.filter((loan) => loan.status === 'Active').length,
-      completedCount: loansForCurrentView.filter((loan) => loan.status === 'Completed').length,
-      monthlyDeductions: loansForCurrentView
-        .filter((loan) => loan.status === 'Active')
-        .reduce((sum, loan) => sum + Number(loan.monthly_deduction || 0), 0),
-      outstandingBalance: loansForCurrentView.reduce(
-        (sum, loan) => sum + Number(loan.remaining_balance || 0),
-        0,
-      ),
-    }),
-    [loansForCurrentView],
-  );
-
   const loanPreview = useMemo(
     () => computeLoanPreview(formData, loanTypes),
     [formData, loanTypes],
@@ -576,28 +561,6 @@ export default function Loan({ user }) {
           <p className="dashboard-section-kicker">Payroll</p>
           <h2>Loan management</h2>
         </div>
-      </div>
-
-      <div className="payroll-summary-grid">
-        <article className="dashboard-card payroll-summary-card dashboard-card-primary">
-          <p className="dashboard-card-label">Active Loans</p>
-          <h2>{loanSummary.activeCount}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">Completed Loans</p>
-          <h2>{loanSummary.completedCount}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">Outstanding Balance</p>
-          <h2>{formatCurrency(loanSummary.outstandingBalance)}</h2>
-        </article>
-
-        <article className="dashboard-card payroll-summary-card">
-          <p className="dashboard-card-label">Scheduled Monthly Deductions</p>
-          <h2>{formatCurrency(loanSummary.monthlyDeductions)}</h2>
-        </article>
       </div>
 
       <section className="payroll-control-card">

@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import {
-  Area,
-  AreaChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -42,6 +42,20 @@ const REQUEST_TYPE_SERIES = [
 ];
 const DASHBOARD_CHART_HEIGHT = 248;
 const DASHBOARD_PIE_CHART_HEIGHT = 250;
+const PERFORMANCE_EXAMPLE_RATINGS = [
+  { ipcr: 4.08, opcr: 4.01 },
+  { ipcr: 4.14, opcr: 4.06 },
+  { ipcr: 4.2, opcr: 4.11 },
+  { ipcr: 4.28, opcr: 4.16 },
+  { ipcr: 4.31, opcr: 4.23 },
+  { ipcr: 4.36, opcr: 4.29 },
+  { ipcr: 4.42, opcr: 4.34 },
+  { ipcr: 4.48, opcr: 4.39 },
+  { ipcr: 4.54, opcr: 4.45 },
+  { ipcr: 4.6, opcr: 4.51 },
+  { ipcr: 4.66, opcr: 4.57 },
+  { ipcr: 4.72, opcr: 4.63 },
+];
 
 const compactCurrencyFormatter = new Intl.NumberFormat('en-PH', {
   maximumFractionDigits: 1,
@@ -67,6 +81,16 @@ const timestampFormatter = new Intl.DateTimeFormat('en-PH', {
 
 function formatNumber(value) {
   return new Intl.NumberFormat('en-PH').format(Number(value) || 0);
+}
+
+function formatRating(value) {
+  const numericValue = Number(value);
+
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return '0.00';
+  }
+
+  return numericValue.toFixed(2);
 }
 
 function formatCurrency(value) {
@@ -196,6 +220,181 @@ function buildPayrollTrend(payrollHistory = []) {
   });
 
   return baseMonths;
+}
+
+function getPerformanceRecordDate(record = {}) {
+  return (
+    parseDateValue(record.approved_at) ||
+    parseDateValue(record.reviewed_at) ||
+    parseDateValue(record.submitted_at) ||
+    parseDateValue(record.updated_at) ||
+    parseDateValue(record.created_at)
+  );
+}
+
+function getPerformanceRecordRating(record = {}) {
+  const rating = Number(record?.metrics?.final_average_rating);
+  return Number.isFinite(rating) && rating > 0 ? rating : null;
+}
+
+function normalizePerformanceRecords(records = [], type = 'IPCR') {
+  return (Array.isArray(records) ? records : [])
+    .map((record) => ({
+      date: getPerformanceRecordDate(record),
+      id: record?.id,
+      ownerName:
+        record?.owner?.full_name ||
+        record?.owner?.name ||
+        record?.employee_name ||
+        record?.office_name ||
+        type,
+      rating: getPerformanceRecordRating(record),
+      status: record?.status_label || record?.status || '',
+      type,
+    }))
+    .filter((record) => record.rating !== null);
+}
+
+function averageRating(records = []) {
+  if (records.length === 0) {
+    return 0;
+  }
+
+  return records.reduce((sum, record) => sum + record.rating, 0) / records.length;
+}
+
+function averageNumericRatings(values = []) {
+  if (values.length === 0) {
+    return null;
+  }
+
+  const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
+
+  return Number(formatRating(total / values.length));
+}
+
+function buildPerformanceTrend(ipcrRecords = [], opcrRecords = []) {
+  const currentYear = new Date().getFullYear();
+  const baseMonths = Array.from({ length: 12 }, (_, index) => {
+    const monthDate = new Date(currentYear, index, 1);
+
+    return {
+      ipcr: null,
+      label: shortMonthFormatter.format(monthDate),
+      month: index + 1,
+      opcr: null,
+      performance: null,
+      year: currentYear,
+    };
+  });
+  const monthBuckets = baseMonths.map(() => ({
+    ipcr: [],
+    opcr: [],
+  }));
+
+  ipcrRecords.forEach((record) => {
+    const date = record.date;
+
+    if (!date || date.getFullYear() !== currentYear) {
+      return;
+    }
+
+    monthBuckets[date.getMonth()].ipcr.push(record.rating);
+  });
+
+  opcrRecords.forEach((record) => {
+    const date = record.date;
+
+    if (!date || date.getFullYear() !== currentYear) {
+      return;
+    }
+
+    monthBuckets[date.getMonth()].opcr.push(record.rating);
+  });
+
+  return baseMonths.map((monthItem, index) => {
+    const ipcrValues = monthBuckets[index].ipcr;
+    const opcrValues = monthBuckets[index].opcr;
+    const allValues = [...ipcrValues, ...opcrValues];
+
+    return {
+      ...monthItem,
+      ipcr: averageNumericRatings(ipcrValues),
+      opcr: averageNumericRatings(opcrValues),
+      performance: averageNumericRatings(allValues),
+    };
+  });
+}
+
+function buildPerformanceExampleTrend() {
+  const currentYear = new Date().getFullYear();
+
+  return PERFORMANCE_EXAMPLE_RATINGS.map((item, index) => {
+    const monthDate = new Date(currentYear, index, 1);
+    const ipcr = Number(formatRating(item.ipcr));
+    const opcr = Number(formatRating(item.opcr));
+
+    return {
+      ipcr,
+      label: shortMonthFormatter.format(monthDate),
+      month: index + 1,
+      opcr,
+      performance: averageNumericRatings([ipcr, opcr]),
+      year: currentYear,
+    };
+  });
+}
+
+function buildPerformanceAnalytics(ipcrRecords = [], opcrRecords = []) {
+  const ratedIpcrRecords = normalizePerformanceRecords(ipcrRecords, 'IPCR');
+  const ratedOpcrRecords = normalizePerformanceRecords(opcrRecords, 'OPCR');
+  const combinedRecords = [...ratedIpcrRecords, ...ratedOpcrRecords];
+
+  if (combinedRecords.length === 0) {
+    const exampleTrend = buildPerformanceExampleTrend();
+    const exampleIpcrRatings = exampleTrend.map((item) => item.ipcr);
+    const exampleOpcrRatings = exampleTrend.map((item) => item.opcr);
+    const exampleRatings = [...exampleIpcrRatings, ...exampleOpcrRatings];
+    const latestExample = exampleTrend[exampleTrend.length - 1] || null;
+
+    return {
+      combinedAverage: averageNumericRatings(exampleRatings) || 0,
+      ipcrAverage: averageNumericRatings(exampleIpcrRatings) || 0,
+      ipcrCount: exampleIpcrRatings.length,
+      isExample: true,
+      latestRecord: latestExample
+        ? {
+            ownerName: 'December sample trend',
+            rating: latestExample.performance,
+            type: 'Sample',
+          }
+        : null,
+      opcrAverage: averageNumericRatings(exampleOpcrRatings) || 0,
+      opcrCount: exampleOpcrRatings.length,
+      ratedCount: exampleTrend.length,
+      trend: exampleTrend,
+    };
+  }
+
+  const latestRecord = combinedRecords
+    .slice()
+    .sort((leftRecord, rightRecord) => {
+      const leftTime = leftRecord.date?.getTime() || 0;
+      const rightTime = rightRecord.date?.getTime() || 0;
+      return rightTime - leftTime;
+    })[0] || null;
+
+  return {
+    combinedAverage: averageRating(combinedRecords),
+    ipcrAverage: averageRating(ratedIpcrRecords),
+    ipcrCount: ratedIpcrRecords.length,
+    isExample: false,
+    latestRecord,
+    opcrAverage: averageRating(ratedOpcrRecords),
+    opcrCount: ratedOpcrRecords.length,
+    ratedCount: combinedRecords.length,
+    trend: buildPerformanceTrend(ratedIpcrRecords, ratedOpcrRecords),
+  };
 }
 
 function buildActivityTitle(item) {
@@ -387,17 +586,34 @@ function RecentAwardItem({ item }) {
   );
 }
 
+function PerformanceMetricTile({ label, value, meta }) {
+  return (
+    <article className="dashboard-admin-performance-tile">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <p>{meta}</p>
+    </article>
+  );
+}
+
 export default function AdminAnalyticsGrid({
   activityFeed = [],
+  awardsActionPath = '/dashboard/rewards-recognition/feed',
   moduleBreakdown = [],
   onNavigate,
   sourceData = null,
+  visibleCards = ['performance', 'request-type', 'division', 'payroll', 'awards', 'activity'],
   warningMessages = [],
 }) {
+  const visibleCardSet = useMemo(() => new Set(visibleCards), [visibleCards]);
   const analytics = useMemo(
     () => ({
       divisionBreakdown: buildDivisionBreakdown(sourceData?.employees || []),
       payrollTrend: buildPayrollTrend(sourceData?.payrollHistory || []),
+      performance: buildPerformanceAnalytics(
+        sourceData?.ipcrRecords || [],
+        sourceData?.opcrRecords || [],
+      ),
       recentAwards: buildRecentAwards(sourceData?.recentAwards || []),
       requestTypeBreakdown: buildRequestTypeBreakdown(moduleBreakdown),
     }),
@@ -406,9 +622,14 @@ export default function AdminAnalyticsGrid({
 
   const hasDivisionData = analytics.divisionBreakdown.length > 0;
   const hasPayrollData = analytics.payrollTrend.some((item) => item.amount > 0);
+  const hasPerformanceData = analytics.performance.ratedCount > 0;
   const hasRecentAwards = analytics.recentAwards.length > 0;
   const hasActivityData = Array.isArray(activityFeed) && activityFeed.length > 0;
   const hasRequestTypeData = analytics.requestTypeBreakdown.some((item) => item.count > 0);
+  const isPerformanceExample = Boolean(analytics.performance.isExample);
+  const performanceSubtitle = isPerformanceExample
+    ? 'Example January-to-December KPI trend shown until saved IPCR and OPCR final average ratings are available.'
+    : 'KPI and monthly trend derived from saved IPCR and OPCR final average ratings.';
 
   return (
     <>
@@ -421,10 +642,142 @@ export default function AdminAnalyticsGrid({
       ) : null}
 
       <section className="dashboard-admin-analytics-grid">
-        <DashboardAnalyticsCard
-          subtitle="Request distribution for leave, compensatory, pass slip, and travel order."
-          title="Request Type Distribution"
-        >
+        {visibleCardSet.has('performance') ? (
+          <DashboardAnalyticsCard
+            className="is-wide dashboard-admin-performance-card"
+            subtitle={performanceSubtitle}
+            title="Performance Rating Analytics"
+          >
+          {hasPerformanceData ? (
+            <>
+              {isPerformanceExample ? (
+                <p className="dashboard-admin-sample-note">
+                  Sample Jan-Dec ratings are displayed for preview only. Saved IPCR and OPCR ratings replace this trend automatically.
+                </p>
+              ) : null}
+
+              <div className="dashboard-admin-performance-summary">
+                <PerformanceMetricTile
+                  label="Overall KPI"
+                  meta={
+                    isPerformanceExample
+                      ? `${formatNumber(analytics.performance.ratedCount)} monthly examples`
+                      : `${formatNumber(analytics.performance.ratedCount)} rated record${analytics.performance.ratedCount === 1 ? '' : 's'}`
+                  }
+                  value={formatRating(analytics.performance.combinedAverage)}
+                />
+                <PerformanceMetricTile
+                  label="IPCR Average"
+                  meta={
+                    isPerformanceExample
+                      ? `${formatNumber(analytics.performance.ipcrCount)} IPCR monthly examples`
+                      : `${formatNumber(analytics.performance.ipcrCount)} IPCR record${analytics.performance.ipcrCount === 1 ? '' : 's'}`
+                  }
+                  value={formatRating(analytics.performance.ipcrAverage)}
+                />
+                <PerformanceMetricTile
+                  label="OPCR Average"
+                  meta={
+                    isPerformanceExample
+                      ? `${formatNumber(analytics.performance.opcrCount)} OPCR monthly examples`
+                      : `${formatNumber(analytics.performance.opcrCount)} OPCR record${analytics.performance.opcrCount === 1 ? '' : 's'}`
+                  }
+                  value={formatRating(analytics.performance.opcrAverage)}
+                />
+                <PerformanceMetricTile
+                  label="Latest Rating"
+                  meta={
+                    isPerformanceExample
+                      ? 'December sample trend'
+                      : analytics.performance.latestRecord
+                      ? `${analytics.performance.latestRecord.type} - ${analytics.performance.latestRecord.ownerName}`
+                      : 'No latest rating'
+                  }
+                  value={formatRating(analytics.performance.latestRecord?.rating)}
+                />
+              </div>
+
+              <div className="dashboard-admin-chart-legend">
+                <span className="dashboard-admin-legend-swatch is-performance" />
+                <span>Overall Performance Trend</span>
+              </div>
+
+              <div className="dashboard-admin-chart-wrap">
+                <div className="dashboard-admin-chart-canvas">
+                  <ResponsiveContainer
+                    debounce={300}
+                    height="100%"
+                    minHeight={DASHBOARD_CHART_HEIGHT}
+                    minWidth={0}
+                    width="100%"
+                  >
+                    <LineChart
+                      data={analytics.performance.trend}
+                      margin={{ bottom: 8, left: 2, right: 12, top: 8 }}
+                    >
+                      <CartesianGrid stroke="rgba(148, 163, 184, 0.22)" strokeDasharray="4 4" />
+                      <XAxis
+                        axisLine={false}
+                        dataKey="label"
+                        tick={{ fill: '#64748b', fontSize: 12 }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        allowDecimals
+                        axisLine={false}
+                        domain={[0, 5]}
+                        tick={{ fill: '#64748b', fontSize: 12 }}
+                        tickFormatter={formatRating}
+                        tickLine={false}
+                        width={42}
+                      />
+                      <Tooltip
+                        content={<DashboardAnalyticsTooltip valueFormatter={formatRating} />}
+                      />
+                      <Line
+                        activeDot={{ r: 5, stroke: '#ffffff', strokeWidth: 2 }}
+                        connectNulls
+                        dataKey="performance"
+                        dot={{ r: 3 }}
+                        name="Overall"
+                        stroke="#2563eb"
+                        strokeWidth={3}
+                        type="monotone"
+                      />
+                      <Line
+                        connectNulls
+                        dataKey="ipcr"
+                        dot={{ r: 2 }}
+                        name="IPCR"
+                        stroke="#16a34a"
+                        strokeWidth={2}
+                        type="monotone"
+                      />
+                      <Line
+                        connectNulls
+                        dataKey="opcr"
+                        dot={{ r: 2 }}
+                        name="OPCR"
+                        stroke="#f97316"
+                        strokeWidth={2}
+                        type="monotone"
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </>
+          ) : (
+            <DashboardAnalyticsEmptyState message="No rated IPCR or OPCR records are available yet." />
+          )}
+          </DashboardAnalyticsCard>
+        ) : null}
+
+        {visibleCardSet.has('request-type') ? (
+          <DashboardAnalyticsCard
+            subtitle="Request distribution for leave, compensatory, pass slip, and travel order."
+            title="Request Type Distribution"
+          >
           {hasRequestTypeData ? (
             <div className="dashboard-admin-pie-layout">
               <div className="dashboard-admin-chart-wrap dashboard-admin-chart-wrap-pie">
@@ -483,9 +836,11 @@ export default function AdminAnalyticsGrid({
           ) : (
             <DashboardAnalyticsEmptyState message="No leave, compensatory, pass slip, or travel order requests are available yet." />
           )}
-        </DashboardAnalyticsCard>
+          </DashboardAnalyticsCard>
+        ) : null}
 
-        <DashboardAnalyticsCard title="Employees per Division">
+        {visibleCardSet.has('division') ? (
+          <DashboardAnalyticsCard title="Employees per Division">
           {hasDivisionData ? (
             <div className="dashboard-admin-division-pie-layout">
               <div className="dashboard-admin-division-pie-legend">
@@ -543,12 +898,14 @@ export default function AdminAnalyticsGrid({
           ) : (
             <DashboardAnalyticsEmptyState message="No division distribution is available yet." />
           )}
-        </DashboardAnalyticsCard>
+          </DashboardAnalyticsCard>
+        ) : null}
 
-        <DashboardAnalyticsCard
-          subtitle="Processed payroll expense trend for all months this year."
-          title="Payroll Expense Trend"
-        >
+        {visibleCardSet.has('payroll') ? (
+          <DashboardAnalyticsCard
+            subtitle="Processed payroll expense trend for all months this year."
+            title="Payroll Expense Trend"
+          >
           {hasPayrollData ? (
             <>
               <div className="dashboard-admin-chart-legend">
@@ -565,16 +922,10 @@ export default function AdminAnalyticsGrid({
                     minWidth={0}
                     width="100%"
                   >
-                    <AreaChart
+                    <LineChart
                       data={analytics.payrollTrend}
                       margin={{ bottom: 8, left: 2, right: 12, top: 8 }}
                     >
-                      <defs>
-                        <linearGradient id="dashboard-admin-payroll-fill" x1="0" x2="0" y1="0" y2="1">
-                          <stop offset="0%" stopColor="#b046d9" stopOpacity="0.26" />
-                          <stop offset="100%" stopColor="#b046d9" stopOpacity="0.04" />
-                        </linearGradient>
-                      </defs>
                       <CartesianGrid stroke="rgba(148, 163, 184, 0.22)" strokeDasharray="4 4" />
                       <XAxis
                         axisLine={false}
@@ -592,21 +943,22 @@ export default function AdminAnalyticsGrid({
                       <Tooltip
                         content={<DashboardAnalyticsTooltip valueFormatter={formatCurrency} />}
                       />
-                      <Area
+                      <Line
                         activeDot={{
                           fill: '#b046d9',
                           r: 5,
                           stroke: '#ffffff',
                           strokeWidth: 2,
                         }}
+                        connectNulls
                         dataKey="amount"
-                        fill="url(#dashboard-admin-payroll-fill)"
+                        dot={{ r: 3 }}
                         name="Processed Payroll Expense"
                         stroke="#b046d9"
                         strokeWidth={3}
                         type="monotone"
                       />
-                    </AreaChart>
+                    </LineChart>
                   </ResponsiveContainer>
                 </div>
               </div>
@@ -614,14 +966,16 @@ export default function AdminAnalyticsGrid({
           ) : (
             <DashboardAnalyticsEmptyState message="No processed payroll history is available for this year yet." />
           )}
-        </DashboardAnalyticsCard>
+          </DashboardAnalyticsCard>
+        ) : null}
 
-        <DashboardAnalyticsCard
-          actionLabel="View All"
-          onAction={() => onNavigate?.('/dashboard/rewards-recognition/feed')}
-          subtitle="Latest recognized employees published from the rewards and recognition module."
-          title="Recent Awards"
-        >
+        {visibleCardSet.has('awards') ? (
+          <DashboardAnalyticsCard
+            actionLabel={awardsActionPath ? 'View All' : ''}
+            onAction={awardsActionPath ? () => onNavigate?.(awardsActionPath) : undefined}
+            subtitle="Latest recognized employees published from the rewards and recognition module."
+            title="Recent Awards"
+          >
           {hasRecentAwards ? (
             <div className="dashboard-admin-award-list">
               {analytics.recentAwards.map((item) => (
@@ -631,13 +985,15 @@ export default function AdminAnalyticsGrid({
           ) : (
             <DashboardAnalyticsEmptyState message="Published employee awards will appear here once recognitions are issued." />
           )}
-        </DashboardAnalyticsCard>
+          </DashboardAnalyticsCard>
+        ) : null}
 
-        <DashboardAnalyticsCard
-          className="is-wide"
-          subtitle="Attendance, leave, payroll, travel order, and pass slip transactions."
-          title="Recent Activity"
-        >
+        {visibleCardSet.has('activity') ? (
+          <DashboardAnalyticsCard
+            className="is-wide"
+            subtitle="Attendance, leave, payroll, travel order, and pass slip transactions."
+            title="Recent Activity"
+          >
           {hasActivityData ? (
             <div className="dashboard-admin-activity-list">
               {activityFeed.slice(0, 8).map((item) => (
@@ -647,7 +1003,8 @@ export default function AdminAnalyticsGrid({
           ) : (
             <DashboardAnalyticsEmptyState message="Activity will appear here as transactions are recorded." />
           )}
-        </DashboardAnalyticsCard>
+          </DashboardAnalyticsCard>
+        ) : null}
       </section>
     </>
   );

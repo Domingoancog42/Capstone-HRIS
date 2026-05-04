@@ -18,6 +18,22 @@ const defaultForm = {
   username: '',
 };
 
+function formatUserEmail(email) {
+  const normalizedEmail = String(email || '').trim();
+  const [localPart, domain] = normalizedEmail.split('@');
+
+  if (!localPart || !domain) {
+    return normalizedEmail;
+  }
+
+  const cleanedLocalPart = localPart
+    .replace(/(?:^|\.)dummy\.\d+(?=\.|$)/gi, '')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.|\.$/g, '');
+
+  return cleanedLocalPart ? `${cleanedLocalPart}@${domain}` : normalizedEmail;
+}
+
 async function fetchUsersFromApi() {
   const response = await api.get('/users.php');
   return Array.isArray(response.data?.users) ? response.data.users : [];
@@ -135,7 +151,7 @@ export default function UserManagement({
   const openEditModal = (user) => {
     setFormData({
       confirmPassword: '',
-      email: user.email,
+      email: formatUserEmail(user.email),
       password: '',
       role: user.role,
       status: normalizeEditableStatus(user.status),
@@ -400,7 +416,7 @@ export default function UserManagement({
                   <span>{index + 1}</span>
                   <span>{user.username}</span>
                   <span>{user.role}</span>
-                  <span>{user.email}</span>
+                  <span>{formatUserEmail(user.email)}</span>
                   {showArchived ? (
                     <span className={`user-status-pill user-status-${user.status.toLowerCase()}`}>
                       {user.status}

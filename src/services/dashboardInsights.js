@@ -36,6 +36,8 @@ function createEmptyInsights() {
       ],
     },
     personal: {
+      divisionEmployeeCount: 0,
+      leaveBalances: [],
       metrics: {
         approvalRate: 0,
         approvedCount: 0,

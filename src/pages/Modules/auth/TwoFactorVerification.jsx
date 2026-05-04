@@ -54,43 +54,33 @@ export default function TwoFactorVerification({
 
   return (
     <main className="auth-shell login-template">
-      <section className="login-template__visual">
-        <div aria-hidden="true" className="login-template__visual-image" style={backgroundStyle} />
-        <div aria-hidden="true" className="login-template__visual-scrim" />
-        <div aria-hidden="true" className="login-template__visual-glow" />
-
-        <div className="login-template__visual-copy">
-          <p className="login-template__visual-kicker">Mines and Geosciences Bureau</p>
-          <h1>Human Resources Information System</h1>
-          <span aria-hidden="true" className="login-template__visual-accent" />
-          <p className="login-template__visual-meta">
-            DENR Region X, Macabalan, Cagayan de Oro City
-          </p>
-        </div>
-      </section>
-
+      <div aria-hidden="true" className="login-template__background" style={backgroundStyle} />
+      <div aria-hidden="true" className="login-template__backdrop" />
       <section className="login-template__stage">
-        <div aria-hidden="true" className="login-template__stage-image" style={backgroundStyle} />
-        <div aria-hidden="true" className="login-template__stage-wash" />
-
         <div className="login-template__panel">
-          <div className="login-template__panel-seal">
-            <img alt="MGB logo" className="login-template__panel-logo" src={logoImage} />
+          <div className="login-template__brand">
+            <div className="login-template__panel-seal">
+              <img alt="MGB logo" className="login-template__panel-logo" src={logoImage} />
+            </div>
+
+            <div className="login-template__brand-copy">
+              <p className="login-template__brand-kicker">Mines and Geosciences Bureau</p>
+              <h1>Human Resources Information System</h1>
+              <p>DENR Region X, Macabalan, Cagayan de Oro City</p>
+            </div>
           </div>
 
-          <div className="login-template__panel-header">
-            <div className="login-template__panel-title">
-              <h2>Two-Factor Authentication</h2>
-              <p>
+          <form className="auth-form login-template__form" onSubmit={handleSubmit}>
+            <div className="login-template__force-header">
+              <h2 className="login-template__force-title">Two-Factor Authentication</h2>
+              <p className="login-template__force-subtitle">
                 Enter the 6-digit code sent to{' '}
                 <span className="login-template__otp-email">{maskedEmail}</span>.
                 {' '}
                 The code expires in about {expiryMinutes} minutes.
               </p>
             </div>
-          </div>
 
-          <form className="auth-form login-template__form" onSubmit={handleSubmit}>
             <label
               className={`auth-field login-template__field${code ? ' is-filled' : ''}`}
               htmlFor="two-factor-code"

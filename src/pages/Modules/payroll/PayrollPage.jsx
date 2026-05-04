@@ -1,56 +1,58 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CalendarDays,
-  ChevronRight,
-  CreditCard,
+  CheckCircle2,
+  Eye,
   Plus,
   RefreshCw,
+  Search,
   X,
 } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import Swal from 'sweetalert2';
 import { api } from '../../../services/api';
 
-const EMPLOYEE_TYPE_OPTIONS = ['Regular', 'JO', 'Contractual'];
-const HISTORY_FILTER_OPTIONS = ['All', ...EMPLOYEE_TYPE_OPTIONS];
-const DEFAULT_CREATE_FORM = {
-  divisionId: '',
-  employeeType: EMPLOYEE_TYPE_OPTIONS[0],
-  periodEnd: '',
-  periodStart: '',
-};
+const EMPLOYMENT_TYPES = ['Regular', 'JO', 'Contractual'];
+const STATUS_OPTIONS = ['All', 'Draft', 'Approved', 'Released'];
+
+const PHIC_DEDUCTIONS = [
+  ['phic_premium', 'Premium'],
+];
+
+const GSIS_DEDUCTIONS = [
+  ['gsis', 'Premium'],
+  ['lr', 'L&R'],
+  ['emergency_loan', 'Emergency Loan'],
+  ['policy_loan', 'Policy Loan'],
+  ['gfal', 'GFAL'],
+  ['gsis_mpl', 'MPL'],
+  ['gsis_mpl_lite', 'MPL LITE'],
+  ['cpl', 'CPL'],
+];
+
+const HDMF_DEDUCTIONS = [
+  ['hdmf', 'PREMIUM'],
+  ['hdmf_mpl', 'MPL'],
+  ['hdmf_calamity_loan', 'CALAMITY LOAN'],
+  ['housing_loan', 'HOUSING LOAN'],
+  ['mp2', 'MP2'],
+];
+
+const currencyFormatter = new Intl.NumberFormat('en-PH', {
+  currency: 'PHP',
+  minimumFractionDigits: 2,
+  style: 'currency',
+});
 
 function getRequestErrorMessage(error, fallbackMessage) {
   return error.response?.data?.message || fallbackMessage;
 }
 
-function parseDateInput(value) {
-  if (!value) {
-    return null;
-  }
-
-  const parsedValue = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(parsedValue.getTime())) {
-    return null;
-  }
-
-  return parsedValue;
+function formatCurrency(value) {
+  return currencyFormatter.format(Number(value) || 0);
 }
 
-function isValidPeriodRange(periodStart, periodEnd) {
-  const startDate = parseDateInput(periodStart);
-  const endDate = parseDateInput(periodEnd);
-
-  if (!startDate || !endDate) {
-    return false;
-  }
-
-  return endDate.getTime() > startDate.getTime();
-}
-
-function formatGeneratedAt(value) {
+function formatDateTime(value) {
   if (!value) {
-    return 'Recently generated';
+    return 'Not available';
   }
 
   const parsedValue = new Date(value);
@@ -65,697 +67,1050 @@ function formatGeneratedAt(value) {
   }).format(parsedValue);
 }
 
-function formatCurrency(value) {
-  return new Intl.NumberFormat('en-PH', {
-    currency: 'PHP',
-    minimumFractionDigits: 2,
-    style: 'currency',
-  }).format(Number(value) || 0);
+function formatDateInput(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
 }
 
-function formatCount(value) {
-  return new Intl.NumberFormat('en-PH').format(Number(value) || 0);
+function getDefaultPeriod() {
+  const now = new Date();
+  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+  return {
+    end: formatDateInput(lastDay),
+    start: formatDateInput(firstDay),
+  };
 }
 
-function resolveHistoryPath(pathname) {
-  if (pathname.startsWith('/hrpage')) {
-    return '/hrpage/payroll-history';
+function normalizeEmploymentStatus(value) {
+  const normalizedValue = String(value ?? '').trim().toLowerCase();
+
+  if (['regular', 'permanent'].includes(normalizedValue)) {
+    return 'Regular';
   }
 
-  if (pathname.startsWith('/chiefpage')) {
-    return '/chiefpage/payroll-history';
+  if (['jo', 'job order', 'contract of service'].includes(normalizedValue)) {
+    return 'JO';
   }
 
-  if (pathname.startsWith('/rdpage')) {
-    return '/rdpage/payroll-history';
+  if (normalizedValue === 'contractual') {
+    return 'Contractual';
   }
 
-  return '/dashboard/payroll-history';
+  return String(value ?? '').trim();
 }
 
-async function fetchHistoryItems() {
-  const response = await api.get('/payroll.php', {
-    params: {
-      history: true,
-    },
-  });
+function getPayrollCode(record) {
+  if (record?.payroll_code) {
+    return record.payroll_code;
+  }
 
-  return Array.isArray(response.data?.history) ? response.data.history : [];
+  const year = Number(record?.period?.year) || new Date().getFullYear();
+  const id = Number(record?.payroll_id) || 0;
+
+  return `PR-${year}-${String(id).padStart(4, '0')}`;
 }
 
-async function fetchDivisionsFromApi() {
-  const response = await api.get('/divisions.php');
-
-  return Array.isArray(response.data?.divisions)
-    ? response.data.divisions
-        .map((division) => ({
-          ...division,
-          is_archived: Number(division.is_archived) === 1,
-        }))
-        .filter((division) => !division.is_archived)
-    : [];
+function getRecordStatus(record) {
+  return record?.status || 'Draft';
 }
 
-function CreatePayrollModal({
-  divisionId,
-  divisionOptions,
-  employeeType,
-  errorMessage,
-  helperMessage,
-  isCreating,
-  isLoadingDivisions,
-  isOpen,
-  isPeriodValid,
-  onClose,
-  onCreate,
-  onDivisionChange,
-  onEmployeeTypeChange,
-  onPeriodEndChange,
-  onPeriodStartChange,
-  periodEnd,
-  periodStart,
-}) {
-  useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') {
-      return undefined;
-    }
+function getStatusClass(status) {
+  const normalizedStatus = String(status ?? '').toLowerCase();
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+  if (['approved', 'released'].includes(normalizedStatus)) {
+    return 'is-approved';
+  }
 
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isOpen]);
+  if (normalizedStatus === 'rejected') {
+    return 'is-rejected';
+  }
 
-  if (!isOpen) {
+  return 'is-pending';
+}
+
+function renderDeductionBreakdown(row, deductionRows) {
+  return (
+    <div className="payroll-deduction-stack">
+      {deductionRows.map(([key, label]) => (
+        <span key={key}>
+          <small>{label}</small>
+          <strong>{formatCurrency(row?.deductions?.[key])}</strong>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PayrollDetailModal({ detail, isLoading, onApprove, onClose, onRelease, activeActionId }) {
+  if (!detail) {
     return null;
   }
 
-  const isCreateDisabled =
-    isCreating ||
-    isLoadingDivisions ||
-    !divisionId ||
-    !employeeType ||
-    !periodStart ||
-    !periodEnd ||
-    !isPeriodValid;
+  const status = getRecordStatus(detail);
+  const isDraft = status === 'Draft';
+  const isApproved = status === 'Approved';
+  const payrollCode = getPayrollCode(detail);
 
   return (
-    <div
-      aria-labelledby="create-payroll-modal-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 px-4 py-6 backdrop-blur-sm"
-      role="dialog"
-    >
-      <div className="w-full max-w-xl rounded-[28px] border border-slate-200 bg-white shadow-[0_32px_80px_rgba(15,23,42,0.24)]">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 sm:px-7">
+    <div className="user-modal-backdrop payroll-modal-backdrop">
+      <div className="user-modal payroll-detail-modal">
+        <div className="user-modal-header payroll-modal-header">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
-              Payroll Template
-            </p>
-            <h3
-              className="mt-1 text-2xl font-semibold tracking-tight text-slate-900"
-              id="create-payroll-modal-title"
-            >
-              Create New Payroll
-            </h3>
+            <p className="dashboard-card-label">Payroll Record</p>
+            <h3>{payrollCode}</h3>
           </div>
 
-          <button
-            aria-label="Close create payroll modal"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:text-slate-700"
-            onClick={onClose}
-            type="button"
-          >
-            <X className="h-4 w-4" strokeWidth={2.2} />
+          <button aria-label="Close payroll details" className="user-modal-close" onClick={onClose} type="button">
+            <X size={16} strokeWidth={2.2} />
           </button>
         </div>
 
-        <div className="space-y-5 px-6 py-6 sm:px-7">
-          <label className="block" htmlFor="create-payroll-division">
-            <span className="mb-2 block text-sm font-semibold text-slate-800">Division</span>
-            <select
-              className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200/70 disabled:bg-slate-100 disabled:text-slate-400"
-              disabled={isLoadingDivisions || divisionOptions.length === 0}
-              id="create-payroll-division"
-              onChange={(event) => onDivisionChange(event.target.value)}
-              value={divisionId}
-            >
-              <option value="">
-                {isLoadingDivisions
-                  ? 'Loading divisions...'
-                  : divisionOptions.length === 0
-                    ? 'No divisions available'
-                    : 'Select division'}
-              </option>
-              {divisionOptions.map((division) => (
-                <option key={division.id} value={division.id}>
-                  {division.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="payroll-detail-meta">
+          <article>
+            <span>Division</span>
+            <strong>{detail.filters?.division_name || 'All Divisions'}</strong>
+          </article>
+          <article>
+            <span>Date Created</span>
+            <strong>{formatDateTime(detail.generated_at)}</strong>
+          </article>
+          <article>
+            <span>Status</span>
+            <strong className={`payroll-status-pill ${getStatusClass(status)}`}>{status}</strong>
+          </article>
+          <article>
+            <span>Employees</span>
+            <strong>{Number(detail.row_count) || 0}</strong>
+          </article>
+        </div>
 
-          <label className="block" htmlFor="create-payroll-employee-type">
-            <span className="mb-2 block text-sm font-semibold text-slate-800">Employee Type</span>
-            <select
-              className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200/70"
-              id="create-payroll-employee-type"
-              onChange={(event) => onEmployeeTypeChange(event.target.value)}
-              value={employeeType}
-            >
-              {EMPLOYEE_TYPE_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block" htmlFor="create-payroll-period-start">
-              <span className="mb-2 block text-sm font-semibold text-slate-800">Period Start</span>
-              <input
-                className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200/70"
-                id="create-payroll-period-start"
-                onChange={(event) => onPeriodStartChange(event.target.value)}
-                type="date"
-                value={periodStart}
-              />
-            </label>
-
-            <label className="block" htmlFor="create-payroll-period-end">
-              <span className="mb-2 block text-sm font-semibold text-slate-800">Period End</span>
-              <input
-                className={`h-12 w-full rounded-2xl bg-white px-4 text-sm text-slate-700 outline-none transition focus:ring-4 ${
-                  periodEnd && !isPeriodValid
-                    ? 'border border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border border-slate-200 focus:border-slate-400 focus:ring-slate-200/70'
-                }`}
-                id="create-payroll-period-end"
-                onChange={(event) => onPeriodEndChange(event.target.value)}
-                type="date"
-                value={periodEnd}
-              />
-            </label>
+        {detail.rejection_reason ? (
+          <div className="payroll-rejection-note">
+            <span>Rejection reason</span>
+            <strong>{detail.rejection_reason}</strong>
           </div>
+        ) : null}
 
-          <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
-            <p
-              className={`text-sm leading-6 ${
-                periodEnd && !isPeriodValid ? 'text-rose-600' : 'text-slate-500'
-              }`}
-            >
-              {helperMessage}
-            </p>
-          </div>
-
-          {errorMessage ? (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {errorMessage}
-            </div>
-          ) : null}
-
-          <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
-            <button
-              className="inline-flex h-11 items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
-              onClick={onClose}
-              type="button"
-            >
-              Cancel
-            </button>
-
-            <button
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-              disabled={isCreateDisabled}
-              onClick={onCreate}
-              type="button"
-            >
-              {isCreating ? (
-                <RefreshCw className="h-4 w-4 animate-spin" strokeWidth={2.2} />
+        <div className="payroll-table-scroll payroll-detail-scroll">
+          <table className="payroll-table payroll-detail-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Employee ID</th>
+                <th>Days Worked</th>
+                <th>Rate</th>
+                <th>PHIC</th>
+                <th>GSIS</th>
+                <th>HDMF</th>
+                <th>Tax</th>
+                <th>Gross Pay</th>
+                <th>Total Deductions</th>
+                <th>Net Pay</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.isArray(detail.rows) && detail.rows.length > 0 ? (
+                detail.rows.map((row) => (
+                  <tr key={`${payrollCode}-${row.meta?.employee_id || row.sequence}`}>
+                    <td>
+                      <div className="payroll-name-cell">
+                        <strong>{row.employee_name}</strong>
+                      </div>
+                    </td>
+                    <td>{row.meta?.employee_id || 'No ID'}</td>
+                    <td className="payroll-number-cell">{row.work_days ?? row.meta?.work_days ?? 0}</td>
+                    <td className="payroll-number-cell">{formatCurrency(row.daily_rate ?? row.compensation?.daily_rate)}</td>
+                    <td>{renderDeductionBreakdown(row, PHIC_DEDUCTIONS)}</td>
+                    <td>{renderDeductionBreakdown(row, GSIS_DEDUCTIONS)}</td>
+                    <td>{renderDeductionBreakdown(row, HDMF_DEDUCTIONS)}</td>
+                    <td className="payroll-number-cell">{formatCurrency(row.wtax ?? row.deductions?.wtax)}</td>
+                    <td className="payroll-number-cell">{formatCurrency(row.compensation?.total)}</td>
+                    <td className="payroll-number-cell">{formatCurrency(row.deductions?.total)}</td>
+                    <td className="payroll-number-cell payroll-net-cell">{formatCurrency(row.net_pay)}</td>
+                  </tr>
+                ))
               ) : (
-                <Plus className="h-4 w-4" strokeWidth={2.2} />
+                <tr>
+                  <td className="payroll-empty-state" colSpan={11}>
+                    {isLoading ? 'Loading payroll details.' : 'No employee rows found for this payroll.'}
+                  </td>
+                </tr>
               )}
-              <span>{isCreating ? 'Creating...' : 'Create Payroll'}</span>
-            </button>
-          </div>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={8}>Grand Total</td>
+                <td className="payroll-number-cell">{formatCurrency(detail.grand_totals?.compensation?.total)}</td>
+                <td className="payroll-number-cell">{formatCurrency(detail.grand_totals?.deductions?.total)}</td>
+                <td className="payroll-number-cell payroll-net-cell">{formatCurrency(detail.grand_totals?.net_pay)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div className="payroll-modal-footer">
+          <button className="attendance-action-button" onClick={onClose} type="button">
+            Close
+          </button>
+          <button
+            className="attendance-action-button payroll-action-release"
+            disabled={!isApproved || activeActionId === (detail.batch_id || detail.payroll_id)}
+            onClick={() => onRelease(detail)}
+            type="button"
+          >
+            <CheckCircle2 size={16} strokeWidth={2.2} />
+            Release
+          </button>
+          <button
+            className="user-management-add payroll-action-approve"
+            disabled={!isDraft || activeActionId === (detail.batch_id || detail.payroll_id)}
+            onClick={() => onApprove(detail)}
+            type="button"
+          >
+            <CheckCircle2 size={16} strokeWidth={2.2} />
+            Approve
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-export default function PayrollPage() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const historyPath = useMemo(
-    () => resolveHistoryPath(location.pathname),
-    [location.pathname],
+function CreatePayrollModal({
+  divisions,
+  employeeRows,
+  employmentType,
+  isSubmitting,
+  onClose,
+  onCreate,
+  onEmploymentTypeChange,
+  onPeriodChange,
+  onSelectAll,
+  onSelectDivision,
+  onToggleEmployee,
+  payrollPeriod,
+  selectedDivisionId,
+  selectedEmployeeIds,
+}) {
+  const [step, setStep] = useState(1);
+  const selectedCount = selectedEmployeeIds.size;
+  const isPeriodRangeValid =
+    payrollPeriod.start && payrollPeriod.end
+      ? new Date(`${payrollPeriod.start}T00:00:00`) <= new Date(`${payrollPeriod.end}T00:00:00`)
+      : false;
+  const isReadyToCreate =
+    Boolean(selectedDivisionId) && selectedCount > 0 && isPeriodRangeValid;
+  const areAllVisibleSelected =
+    employeeRows.length > 0 && employeeRows.every((employee) => selectedEmployeeIds.has(Number(employee.id)));
+
+  return (
+    <div className="user-modal-backdrop payroll-modal-backdrop">
+      <div className="user-modal payroll-create-modal">
+        <div className="user-modal-header payroll-modal-header">
+          <div>
+            <p className="dashboard-card-label">Step {step} of 2</p>
+            <h3>Create Payroll</h3>
+          </div>
+
+          <button aria-label="Close create payroll" className="user-modal-close" onClick={onClose} type="button">
+            <X size={16} strokeWidth={2.2} />
+          </button>
+        </div>
+
+        <div className="payroll-stepper">
+          <span className={step === 1 ? 'is-active' : ''}>Selection</span>
+          <span className={step === 2 ? 'is-active' : ''}>Review</span>
+        </div>
+
+        {step === 1 ? (
+          <div className="payroll-create-body">
+            <div className="payroll-create-grid">
+              <label className="payroll-filter-field" htmlFor="payroll-create-division">
+                <span>Select Division</span>
+                <select
+                  id="payroll-create-division"
+                  onChange={(event) => onSelectDivision(event.target.value)}
+                  value={selectedDivisionId}
+                >
+                  <option value="">Select division</option>
+                  {divisions.map((division) => (
+                    <option key={division.id} value={division.id}>
+                      {division.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="payroll-period-fields">
+                <label className="payroll-filter-field" htmlFor="payroll-period-start">
+                  <span>Period Start</span>
+                  <input
+                    id="payroll-period-start"
+                    lang="en-GB"
+                    onChange={(event) => onPeriodChange('start', event.target.value)}
+                    placeholder="dd/mm/yyyy"
+                    type="date"
+                    value={payrollPeriod.start}
+                  />
+                </label>
+                <label className="payroll-filter-field" htmlFor="payroll-period-end">
+                  <span>Period End</span>
+                  <input
+                    id="payroll-period-end"
+                    lang="en-GB"
+                    onChange={(event) => onPeriodChange('end', event.target.value)}
+                    placeholder="dd/mm/yyyy"
+                    type="date"
+                    value={payrollPeriod.end}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="payroll-employment-toggle" role="radiogroup" aria-label="Employment Type Filter">
+              {EMPLOYMENT_TYPES.map((type) => (
+                <button
+                  aria-checked={employmentType === type}
+                  className={employmentType === type ? 'is-active' : ''}
+                  key={type}
+                  onClick={() => onEmploymentTypeChange(type)}
+                  role="radio"
+                  type="button"
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+
+            <div className="payroll-selection-toolbar">
+              <span className="payroll-selected-count">{selectedCount} employees selected</span>
+              <label className="payroll-select-all-toggle" htmlFor="payroll-select-all">
+                <input
+                  id="payroll-select-all"
+                  aria-label="Select all visible employees"
+                  checked={areAllVisibleSelected}
+                  disabled={!selectedDivisionId || employeeRows.length === 0}
+                  onChange={(event) => onSelectAll(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>Select all</span>
+              </label>
+            </div>
+
+            <div className="payroll-create-employee-scroll">
+              <table className="payroll-table payroll-employee-select-table">
+                <thead>
+                  <tr>
+                    <th>Select</th>
+                    <th>Employee ID</th>
+                    <th>Full Name</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedDivisionId ? (
+                    employeeRows.length > 0 ? (
+                      employeeRows.map((employee) => {
+                        const employeeRecordId = Number(employee.id);
+
+                        return (
+                          <tr key={employee.id}>
+                            <td>
+                              <input
+                                aria-label={`Select ${employee.full_name}`}
+                                checked={selectedEmployeeIds.has(employeeRecordId)}
+                                onChange={() => onToggleEmployee(employeeRecordId)}
+                                type="checkbox"
+                              />
+                            </td>
+                            <td>{employee.employee_id || 'No ID'}</td>
+                            <td>
+                              <div className="payroll-name-cell">
+                                <strong>{employee.full_name}</strong>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td className="payroll-empty-state" colSpan={3}>
+                          No active employees match this division and employment type.
+                        </td>
+                      </tr>
+                    )
+                  ) : (
+                    <tr>
+                      <td className="payroll-empty-state" colSpan={3}>
+                        Select a division to load employees.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="payroll-review-panel">
+            <dl className="payroll-review-list">
+              <div className="payroll-review-row">
+                <dt>Division</dt>
+                <dd>
+                  {divisions.find((division) => String(division.id) === String(selectedDivisionId))?.name || 'Not selected'}
+                </dd>
+              </div>
+              <div className="payroll-review-row">
+                <dt>Employment Type</dt>
+                <dd>{employmentType}</dd>
+              </div>
+              <div className="payroll-review-row">
+                <dt>Employees</dt>
+                <dd>{selectedCount}</dd>
+              </div>
+              <div className="payroll-review-row">
+                <dt>Payroll Period</dt>
+                <dd>{payrollPeriod.start} to {payrollPeriod.end}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
+
+        <div className="payroll-modal-footer">
+          <button className="attendance-action-button" onClick={step === 1 ? onClose : () => setStep(1)} type="button">
+            {step === 1 ? 'Cancel' : 'Back'}
+          </button>
+          {step === 1 ? (
+            <button
+              className="user-management-add"
+              disabled={!isReadyToCreate}
+              onClick={() => setStep(2)}
+              type="button"
+            >
+              Review Payroll
+            </button>
+          ) : (
+            <button
+              className="user-management-add"
+              disabled={!isReadyToCreate || isSubmitting}
+              onClick={onCreate}
+              type="button"
+            >
+              <Plus size={16} strokeWidth={2.2} />
+              {isSubmitting ? 'Creating...' : 'Create Payroll'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
-  const [historyItems, setHistoryItems] = useState([]);
-  const [divisionOptions, setDivisionOptions] = useState([]);
-  const [pageError, setPageError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-  const [isLoadingDivisions, setIsLoadingDivisions] = useState(true);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [activeHistoryFilter, setActiveHistoryFilter] = useState('All');
-  const [highlightedPayrollId, setHighlightedPayrollId] = useState('');
-  const [createForm, setCreateForm] = useState(() => ({ ...DEFAULT_CREATE_FORM }));
+}
 
-  useEffect(() => {
-    let isMounted = true;
+export default function PayrollPage({ showCreateButton = true, user }) {
+  const defaultPeriod = useMemo(() => getDefaultPeriod(), []);
+  const [divisions, setDivisions] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [payrollRecords, setPayrollRecords] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeActionId, setActiveActionId] = useState(null);
+  const [selectedDivisionId, setSelectedDivisionId] = useState('');
+  const [employmentType, setEmploymentType] = useState('Regular');
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState(() => new Set());
+  const [payrollPeriod, setPayrollPeriod] = useState(defaultPeriod);
+  const [detail, setDetail] = useState(null);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [filters, setFilters] = useState({
+    dateEnd: '',
+    dateStart: '',
+    divisionId: 'All',
+    employmentType: 'All',
+    search: '',
+    status: 'All',
+  });
+  const [message, setMessage] = useState('');
 
-    const loadDivisions = async () => {
-      setIsLoadingDivisions(true);
-
-      try {
-        const nextDivisionOptions = await fetchDivisionsFromApi();
-
-        if (!isMounted) {
-          return;
-        }
-
-        setDivisionOptions(nextDivisionOptions);
-      } catch (error) {
-        if (!isMounted) {
-          return;
-        }
-
-        setDivisionOptions([]);
-        setPageError(getRequestErrorMessage(error, 'Unable to load divisions right now.'));
-      } finally {
-        if (isMounted) {
-          setIsLoadingDivisions(false);
-        }
-      }
-    };
-
-    loadDivisions();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadHistory = async () => {
-      setIsLoadingHistory(true);
-      setPageError('');
-
-      try {
-        const nextHistoryItems = await fetchHistoryItems();
-
-        if (!isMounted) {
-          return;
-        }
-
-        setHistoryItems(nextHistoryItems);
-      } catch (error) {
-        if (!isMounted) {
-          return;
-        }
-
-        setHistoryItems([]);
-        setPageError(getRequestErrorMessage(error, 'Unable to load payroll runs right now.'));
-      } finally {
-        if (isMounted) {
-          setIsLoadingHistory(false);
-        }
-      }
-    };
-
-    loadHistory();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const isPeriodValid = useMemo(
-    () => isValidPeriodRange(createForm.periodStart, createForm.periodEnd),
-    [createForm.periodEnd, createForm.periodStart],
+  const activeDivisions = useMemo(
+    () => divisions.filter((division) => Number(division.is_archived) !== 1),
+    [divisions],
   );
 
-  const helperMessage = useMemo(() => {
-    if (createForm.periodStart && createForm.periodEnd && !isPeriodValid) {
-      return 'Period End must be after Period Start.';
-    }
-
-    return 'This will create a semi-monthly (15-day) payroll period for the selected employee type.';
-  }, [createForm.periodEnd, createForm.periodStart, isPeriodValid]);
-
-  const historyCounts = useMemo(
+  const employeeRows = useMemo(
     () =>
-      HISTORY_FILTER_OPTIONS.reduce((counts, filterLabel) => {
-        counts[filterLabel] =
-          filterLabel === 'All'
-            ? historyItems.length
-            : historyItems.filter((item) => item.employee_type === filterLabel).length;
-        return counts;
-      }, {}),
-    [historyItems],
+      employees.filter((employee) => (
+        Number(employee.division_id) === Number(selectedDivisionId) &&
+        String(employee.status ?? '').toLowerCase() === 'active' &&
+        Number(employee.is_archived) !== 1 &&
+        normalizeEmploymentStatus(employee.employment_status) === employmentType
+      )),
+    [employees, employmentType, selectedDivisionId],
   );
 
-  const filteredHistoryItems = useMemo(() => {
-    if (activeHistoryFilter === 'All') {
-      return historyItems;
+  const filteredPayrollRecords = useMemo(() => {
+    const searchTerm = filters.search.trim().toLowerCase();
+    const startDate = filters.dateStart ? new Date(`${filters.dateStart}T00:00:00`) : null;
+    const endDate = filters.dateEnd ? new Date(`${filters.dateEnd}T23:59:59`) : null;
+
+    return payrollRecords.filter((record) => {
+      const code = getPayrollCode(record).toLowerCase();
+      const divisionName = String(record.division_name ?? '').toLowerCase();
+      const status = getRecordStatus(record);
+      const createdAt = record.generated_at ? new Date(record.generated_at) : null;
+
+      if (searchTerm && !code.includes(searchTerm) && !divisionName.includes(searchTerm)) {
+        return false;
+      }
+
+      if (filters.status !== 'All' && status !== filters.status) {
+        return false;
+      }
+
+      if (filters.divisionId !== 'All' && String(record.division_id ?? '') !== filters.divisionId) {
+        return false;
+      }
+
+      if (filters.employmentType !== 'All' && record.employee_type !== filters.employmentType) {
+        return false;
+      }
+
+      if (startDate && createdAt && createdAt < startDate) {
+        return false;
+      }
+
+      if (endDate && createdAt && createdAt > endDate) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [filters, payrollRecords]);
+
+  const loadPayrollData = async () => {
+    setIsLoading(true);
+    setMessage('');
+
+    try {
+      const [divisionResponse, employeeResponse, historyResponse] = await Promise.all([
+        api.get('/divisions.php'),
+        api.get('/employees.php'),
+        api.get('/payroll.php', {
+          params: {
+            history: true,
+          },
+        }),
+      ]);
+
+      setDivisions(Array.isArray(divisionResponse.data?.divisions) ? divisionResponse.data.divisions : []);
+      setEmployees(Array.isArray(employeeResponse.data?.employees) ? employeeResponse.data.employees : []);
+      setPayrollRecords(Array.isArray(historyResponse.data?.history) ? historyResponse.data.history : []);
+    } catch (error) {
+      setMessage(getRequestErrorMessage(error, 'Unable to load payroll data right now.'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadPayrollData();
+  }, []);
+
+  const resetCreateForm = () => {
+    setSelectedDivisionId('');
+    setEmploymentType('Regular');
+    setSelectedEmployeeIds(new Set());
+    setPayrollPeriod(getDefaultPeriod());
+  };
+
+  const handleOpenCreate = () => {
+    resetCreateForm();
+    setIsCreateOpen(true);
+  };
+
+  const handleCloseCreate = () => {
+    if (isSubmitting) {
+      return;
     }
 
-    return historyItems.filter((item) => item.employee_type === activeHistoryFilter);
-  }, [activeHistoryFilter, historyItems]);
-
-  const openCreateModal = () => {
-    setPageError('');
-    setSuccessMessage('');
-    setIsCreateModalOpen(true);
+    setIsCreateOpen(false);
   };
 
-  const closeCreateModal = () => {
-    setPageError('');
-    setIsCreateModalOpen(false);
+  const handleSelectDivision = (divisionId) => {
+    setSelectedDivisionId(divisionId);
+    setSelectedEmployeeIds(new Set());
   };
 
-  const handleCreateFormChange = (field, value) => {
-    setPageError('');
-    setSuccessMessage('');
-    setCreateForm((currentForm) => ({
-      ...currentForm,
-      [field]: value,
+  const handleEmploymentTypeChange = (type) => {
+    setEmploymentType(type);
+    setSelectedEmployeeIds(new Set());
+  };
+
+  const handleToggleEmployee = (employeeId) => {
+    setSelectedEmployeeIds((currentIds) => {
+      const nextIds = new Set(currentIds);
+
+      if (nextIds.has(employeeId)) {
+        nextIds.delete(employeeId);
+      } else {
+        nextIds.add(employeeId);
+      }
+
+      return nextIds;
+    });
+  };
+
+  const handleSelectAll = (checked) => {
+    setSelectedEmployeeIds((currentIds) => {
+      const nextIds = new Set(currentIds);
+
+      employeeRows.forEach((employee) => {
+        const employeeId = Number(employee.id);
+
+        if (checked) {
+          nextIds.add(employeeId);
+        } else {
+          nextIds.delete(employeeId);
+        }
+      });
+
+      return nextIds;
+    });
+  };
+
+  const handleCreatePayroll = async () => {
+    if (!selectedDivisionId || selectedEmployeeIds.size === 0 || !payrollPeriod.start || !payrollPeriod.end) {
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await api.post('/payroll.php', {
+        division_id: selectedDivisionId,
+        employee_type: employmentType,
+        period_end: payrollPeriod.end,
+        period_start: payrollPeriod.start,
+        selected_employee_ids: Array.from(selectedEmployeeIds),
+      });
+
+      setIsCreateOpen(false);
+      resetCreateForm();
+      await loadPayrollData();
+
+      await Swal.fire({
+        confirmButtonColor: '#2563eb',
+        icon: 'success',
+        text: `${response.data?.row_count || selectedEmployeeIds.size} employees were included.`,
+        title: `${response.data?.payroll_code || 'Payroll'} created`,
+      });
+    } catch (error) {
+      await Swal.fire({
+        confirmButtonColor: '#b91c1c',
+        icon: 'error',
+        text: getRequestErrorMessage(error, 'Unable to create payroll right now.'),
+        title: 'Payroll not created',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const fetchPayrollDetail = async (record) => {
+    const batchId = record?.batch_id;
+    const payrollId = record?.payroll_id;
+
+    if (!batchId && !payrollId) {
+      return;
+    }
+
+    setIsDetailLoading(true);
+    setDetail({
+      ...record,
+      rows: [],
+    });
+
+    try {
+      const params = { history: true };
+      if (batchId) {
+        params.batch_id = batchId;
+      } else {
+        params.payroll_id = payrollId;
+      }
+
+      const response = await api.get('/payroll.php', { params });
+      setDetail(response.data);
+    } catch (error) {
+      setDetail(null);
+      await Swal.fire({
+        confirmButtonColor: '#b91c1c',
+        icon: 'error',
+        text: getRequestErrorMessage(error, 'Unable to load payroll details right now.'),
+        title: 'Details unavailable',
+      });
+    } finally {
+      setIsDetailLoading(false);
+    }
+  };
+
+  const refreshDetailAfterAction = async (record) => {
+    const params = { history: true };
+    if (record?.batch_id) {
+      params.batch_id = record.batch_id;
+    } else {
+      params.payroll_id = record?.payroll_id;
+    }
+    const response = await api.get('/payroll.php', { params });
+    setDetail(response.data);
+  };
+
+  const handleApprovePayroll = async (record) => {
+    const batchId = record?.batch_id;
+    const payrollId = record?.payroll_id;
+
+    if (!batchId && !payrollId) {
+      return;
+    }
+
+    const confirmation = await Swal.fire({
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#2563eb',
+      confirmButtonText: 'Approve Payroll',
+      icon: 'question',
+      showCancelButton: true,
+      text: `${getPayrollCode(record)} will be marked as approved.`,
+      title: 'Approve payroll?',
+    });
+
+    if (!confirmation.isConfirmed) {
+      return;
+    }
+
+    setActiveActionId(batchId || payrollId);
+
+    try {
+      const params = {};
+      if (batchId) {
+        params.batch_id = batchId;
+      } else {
+        params.payroll_id = payrollId;
+      }
+
+      await api.put('/payroll.php', { action: 'approve' }, { params });
+
+      await loadPayrollData();
+      if (detail?.batch_id === batchId || detail?.payroll_id === payrollId) {
+        await refreshDetailAfterAction(record);
+      }
+
+      await Swal.fire({
+        confirmButtonColor: '#2563eb',
+        icon: 'success',
+        title: 'Payroll approved',
+      });
+    } catch (error) {
+      await Swal.fire({
+        confirmButtonColor: '#b91c1c',
+        icon: 'error',
+        text: getRequestErrorMessage(error, 'Unable to approve payroll right now.'),
+        title: 'Approval failed',
+      });
+    } finally {
+      setActiveActionId(null);
+    }
+  };
+
+  const handleReleasePayroll = async (record) => {
+    const batchId = record?.batch_id;
+    const payrollId = record?.payroll_id;
+
+    if (!batchId && !payrollId) {
+      return;
+    }
+
+    const confirmation = await Swal.fire({
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#2563eb',
+      confirmButtonText: 'Release Payroll',
+      icon: 'question',
+      showCancelButton: true,
+      text: `${getPayrollCode(record)} will be marked as released.`,
+      title: 'Release payroll?',
+    });
+
+    if (!confirmation.isConfirmed) {
+      return;
+    }
+
+    setActiveActionId(batchId || payrollId);
+
+    try {
+      const params = {};
+      if (batchId) {
+        params.batch_id = batchId;
+      } else {
+        params.payroll_id = payrollId;
+      }
+
+      await api.put('/payroll.php', { action: 'release' }, { params });
+
+      await loadPayrollData();
+      if (detail?.batch_id === batchId || detail?.payroll_id === payrollId) {
+        await refreshDetailAfterAction(record);
+      }
+
+      await Swal.fire({
+        confirmButtonColor: '#2563eb',
+        icon: 'success',
+        title: 'Payroll released',
+      });
+    } catch (error) {
+      await Swal.fire({
+        confirmButtonColor: '#b91c1c',
+        icon: 'error',
+        text: getRequestErrorMessage(error, 'Unable to release payroll right now.'),
+        title: 'Release failed',
+      });
+    } finally {
+      setActiveActionId(null);
+    }
+  };
+
+  const handleFilterChange = (key, value) => {
+    setFilters((currentFilters) => ({
+      ...currentFilters,
+      [key]: value,
     }));
   };
 
-  const handleOpenPayrollDetails = (payrollId) => {
-    navigate(`${historyPath}?payroll_id=${payrollId}&view=sheet&source=generate`);
-  };
-
-  const handleCreateAndOpen = async () => {
-    if (
-      !createForm.divisionId ||
-      !createForm.employeeType ||
-      !createForm.periodStart ||
-      !createForm.periodEnd
-    ) {
-      setPageError('Please complete the division, employee type, and payroll period before continuing.');
-      return;
-    }
-
-    if (!isPeriodValid) {
-      setPageError('Period End must be after Period Start.');
-      return;
-    }
-
-    setIsCreating(true);
-    setPageError('');
-    setSuccessMessage('');
-
-    try {
-      const selectedDivisionId = Number(createForm.divisionId);
-      const selectedDivision = divisionOptions.find(
-        (division) => Number(division.id) === selectedDivisionId,
-      );
-      const selectedEmployeeType = createForm.employeeType;
-      const response = await api.post('/payroll.php', {
-        division_id: selectedDivisionId,
-        employee_type: selectedEmployeeType,
-        period_end: createForm.periodEnd,
-        period_start: createForm.periodStart,
-      });
-      const nextPayrollId = Number(response.data?.payroll_id || 0);
-
-      if (nextPayrollId < 1) {
-        throw new Error('The payroll record was created but no payroll id was returned.');
-      }
-
-      let nextHistoryItems = null;
-
-      try {
-        nextHistoryItems = await fetchHistoryItems();
-      } catch (historyError) {
-        setPageError(
-          getRequestErrorMessage(
-            historyError,
-            'Payroll created successfully, but the recent payroll list could not be refreshed right now.',
-          ),
-        );
-      }
-
-      if (nextHistoryItems) {
-        setHistoryItems(nextHistoryItems);
-      }
-
-      setActiveHistoryFilter(selectedEmployeeType);
-      setHighlightedPayrollId(String(nextPayrollId));
-      setCreateForm({ ...DEFAULT_CREATE_FORM });
-      setSuccessMessage(
-        `Payroll for ${selectedEmployeeType} employees in ${selectedDivision?.name || 'the selected division'} was created successfully. You can open it from the recent payroll runs below.`,
-      );
-      setIsCreateModalOpen(false);
-    } catch (error) {
-      setPageError(getRequestErrorMessage(error, 'Unable to create the payroll run right now.'));
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  const canCreatePayroll = showCreateButton && ['Admin', 'HR Head'].includes(user?.role || 'Admin');
 
   return (
-    <>
-      <section className="space-y-6 pb-8">
-        <header className="flex flex-col gap-4 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
-              Payroll Workspace
-            </p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
+    <section className="payroll-page payroll-admin-page">
+      <div className="dashboard-section-header payroll-admin-header">
+        <div>
+          <p className="dashboard-section-kicker">Payroll</p>
+          <h2>Payroll Management</h2>
+        </div>
+        <div className="payroll-header-actions">
+          <button className="attendance-action-button" onClick={loadPayrollData} type="button">
+            <RefreshCw size={16} strokeWidth={2.2} />
+            Refresh
+          </button>
+          {canCreatePayroll ? (
+            <button className="user-management-add" onClick={handleOpenCreate} type="button">
+              <Plus size={16} strokeWidth={2.2} />
               Create Payroll
-            </h2>
-            <p className="mt-3 text-sm leading-7 text-slate-600">
-              Create a payroll run by employee type, save the payroll period, and keep the newest
-              run visible in this workspace.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            <button
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800"
-              onClick={openCreateModal}
-              type="button"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.2} />
-              <span>Create New Payroll</span>
             </button>
-          </div>
-        </header>
+          ) : null}
+        </div>
+      </div>
 
-        {pageError ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {pageError}
-          </div>
-        ) : null}
+      {message ? (
+        <p className="attendance-feedback attendance-feedback-error user-management-message">{message}</p>
+      ) : null}
 
-        {successMessage ? (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            {successMessage}
-          </div>
-        ) : null}
-
-        <section className="rounded-[28px] border border-slate-200 bg-slate-50/80 p-5 shadow-sm">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h3 className="text-lg font-semibold text-slate-900">Create payroll runs faster</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                Start with a centered payroll template, validate the payroll range, and save the
-                run to the recent payroll list below.
-              </p>
+      <section className="payroll-control-card">
+        <div className="payroll-filter-toolbar">
+          <label className="payroll-filter-field payroll-search-field" htmlFor="payroll-search">
+            <span>Search</span>
+            <div className="payroll-search-input">
+              <Search size={16} strokeWidth={2.2} />
+              <input
+                id="payroll-search"
+                onChange={(event) => handleFilterChange('search', event.target.value)}
+                placeholder="Payroll ID or division"
+                type="search"
+                value={filters.search}
+              />
             </div>
+          </label>
 
-            <div className="inline-flex w-full flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-sm lg:w-auto">
-              {HISTORY_FILTER_OPTIONS.map((filterLabel) => {
-                const isActive = activeHistoryFilter === filterLabel;
-
-                return (
-                  <button
-                    className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                      isActive
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
-                    key={filterLabel}
-                    onClick={() => setActiveHistoryFilter(filterLabel)}
-                    type="button"
-                  >
-                    <span>{filterLabel}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {formatCount(historyCounts[filterLabel] || 0)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-xl font-semibold tracking-tight text-slate-900">
-                Recent Payroll Runs
-              </h3>
-              <p className="mt-1 text-sm text-slate-500">
-                Review saved payroll periods and reopen the detailed breakdown anytime.
-              </p>
-            </div>
-          </div>
-
-          {isLoadingHistory ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {Array.from({ length: 6 }, (_, index) => (
-                <div
-                  className="animate-pulse rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm"
-                  key={`payroll-history-skeleton-${index + 1}`}
-                >
-                  <div className="h-5 w-32 rounded bg-slate-200" />
-                  <div className="mt-4 h-8 w-48 rounded bg-slate-200" />
-                  <div className="mt-6 space-y-3">
-                    <div className="h-4 w-full rounded bg-slate-200" />
-                    <div className="h-4 w-3/4 rounded bg-slate-200" />
-                    <div className="h-11 w-full rounded-2xl bg-slate-200" />
-                  </div>
-                </div>
+          <label className="payroll-filter-field" htmlFor="payroll-status-filter">
+            <span>Status</span>
+            <select
+              id="payroll-status-filter"
+              onChange={(event) => handleFilterChange('status', event.target.value)}
+              value={filters.status}
+            >
+              {STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>{status}</option>
               ))}
-            </div>
-          ) : filteredHistoryItems.length === 0 ? (
-            <section className="rounded-[28px] border border-dashed border-slate-300 bg-white px-6 py-16 text-center shadow-sm">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                <CreditCard className="h-7 w-7" />
-              </div>
-              <h3 className="mt-5 text-lg font-semibold text-slate-900">
-                No payroll runs match this view yet.
-              </h3>
-              <p className="mt-2 text-sm text-slate-500">
-                Create a new payroll run to start building the saved payroll history for this
-                employee type.
-              </p>
-              <button
-                className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800"
-                onClick={openCreateModal}
-                type="button"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.2} />
-                <span>Create New Payroll</span>
-              </button>
-            </section>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filteredHistoryItems.map((item) => {
-                const isHighlighted = String(item.payroll_id) === highlightedPayrollId;
+            </select>
+          </label>
 
-                return (
-                  <article
-                    className={`flex h-full flex-col rounded-[24px] border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-                      isHighlighted
-                        ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                        : 'border-slate-200'
-                    }`}
-                    key={item.payroll_id}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-                            {item.employee_type || item.division_name || 'Payroll Run'}
-                          </span>
-                          {isHighlighted ? (
-                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">
-                              Just Created
-                            </span>
-                          ) : null}
-                        </div>
-                        <h4 className="mt-3 text-xl font-semibold tracking-tight text-slate-900">
-                          {item.period?.label || 'Payroll Period'}
-                        </h4>
-                        <p className="mt-2 text-sm text-slate-500">
-                          {item.division_name || 'All Divisions'}
-                        </p>
-                      </div>
+          <label className="payroll-filter-field" htmlFor="payroll-division-filter">
+            <span>Division</span>
+            <select
+              id="payroll-division-filter"
+              onChange={(event) => handleFilterChange('divisionId', event.target.value)}
+              value={filters.divisionId}
+            >
+              <option value="All">All</option>
+              {activeDivisions.map((division) => (
+                <option key={division.id} value={division.id}>{division.name}</option>
+              ))}
+            </select>
+          </label>
 
-                      <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-500">
-                        <CalendarDays className="h-5 w-5" strokeWidth={2.1} />
-                      </span>
-                    </div>
+          <label className="payroll-filter-field" htmlFor="payroll-type-filter">
+            <span>Employment Type</span>
+            <select
+              id="payroll-type-filter"
+              onChange={(event) => handleFilterChange('employmentType', event.target.value)}
+              value={filters.employmentType}
+            >
+              <option value="All">All</option>
+              {EMPLOYMENT_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
 
-                    <div className="mt-5 grid gap-3 text-sm text-slate-600">
-                      <div className="flex items-center justify-between gap-4 rounded-2xl bg-slate-50 px-4 py-3">
-                        <span className="font-medium text-slate-500">Generated</span>
-                        <span className="text-right font-semibold text-slate-800">
-                          {formatGeneratedAt(item.generated_at)}
-                        </span>
-                      </div>
+          <label className="payroll-filter-field" htmlFor="payroll-date-start">
+            <span>Start Date</span>
+            <input
+              id="payroll-date-start"
+              onChange={(event) => handleFilterChange('dateStart', event.target.value)}
+              type="date"
+              value={filters.dateStart}
+            />
+          </label>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl bg-slate-50 px-4 py-3">
-                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-                            Employees
-                          </p>
-                          <p className="mt-2 text-lg font-semibold text-slate-900">
-                            {formatCount(item.row_count)}
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl bg-slate-50 px-4 py-3">
-                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-                            Net Payroll
-                          </p>
-                          <p className="mt-2 text-lg font-semibold text-slate-900">
-                            {formatCurrency(item.grand_totals?.net_pay)}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
-                      onClick={() => handleOpenPayrollDetails(item.payroll_id)}
-                      type="button"
-                    >
-                      <span>Open Details</span>
-                      <ChevronRight className="h-4 w-4" strokeWidth={2.2} />
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
+          <label className="payroll-filter-field" htmlFor="payroll-date-end">
+            <span>End Date</span>
+            <input
+              id="payroll-date-end"
+              onChange={(event) => handleFilterChange('dateEnd', event.target.value)}
+              type="date"
+              value={filters.dateEnd}
+            />
+          </label>
+        </div>
       </section>
 
-      <CreatePayrollModal
-        divisionId={createForm.divisionId}
-        divisionOptions={divisionOptions}
-        employeeType={createForm.employeeType}
-        errorMessage={pageError}
-        helperMessage={helperMessage}
-        isCreating={isCreating}
-        isLoadingDivisions={isLoadingDivisions}
-        isOpen={isCreateModalOpen}
-        isPeriodValid={isPeriodValid}
-        onClose={closeCreateModal}
-        onCreate={handleCreateAndOpen}
-        onDivisionChange={(value) => handleCreateFormChange('divisionId', value)}
-        onEmployeeTypeChange={(value) => handleCreateFormChange('employeeType', value)}
-        onPeriodEndChange={(value) => handleCreateFormChange('periodEnd', value)}
-        onPeriodStartChange={(value) => handleCreateFormChange('periodStart', value)}
-        periodEnd={createForm.periodEnd}
-        periodStart={createForm.periodStart}
+      <section className="payroll-table-card">
+        <div className="payroll-table-footer payroll-records-toolbar">
+          <div className="payroll-table-summary">
+            <span>Payroll Records List</span>
+          </div>
+        </div>
+
+        <div className="payroll-table-scroll">
+          <table className="payroll-table payroll-records-table">
+            <thead>
+              <tr>
+                <th>Payroll ID</th>
+                <th>Division</th>
+                <th>No. of Employees</th>
+                <th>Date Created</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td className="payroll-empty-state" colSpan={6}>Loading payroll records.</td>
+                </tr>
+              ) : filteredPayrollRecords.length > 0 ? (
+                filteredPayrollRecords.map((record) => {
+                  const status = getRecordStatus(record);
+                  const isDraft = status === 'Draft';
+                  const isApproved = status === 'Approved';
+                  const recordKey = record.batch_id || record.payroll_id;
+
+                  return (
+                    <tr key={recordKey}>
+                      <td>
+                        <div className="payroll-name-cell">
+                          <strong>{getPayrollCode(record)}</strong>
+                        </div>
+                      </td>
+                      <td>{record.division_name || 'All Divisions'}</td>
+                      <td>{Number(record.row_count) || 0}</td>
+                      <td>{formatDateTime(record.generated_at)}</td>
+                      <td>
+                        <span className={`payroll-status-pill ${getStatusClass(status)}`}>{status}</span>
+                      </td>
+                      <td>
+                        <div className="user-management-actions payroll-record-actions">
+                          <button
+                            aria-label={`View ${getPayrollCode(record)}`}
+                            className="user-action-button payroll-row-action-button payroll-action-view"
+                            onClick={() => fetchPayrollDetail(record)}
+                            title="View"
+                            type="button"
+                          >
+                            <Eye size={16} strokeWidth={2.2} />
+                          </button>
+                          <button
+                            aria-label={`Approve ${getPayrollCode(record)}`}
+                            className="user-action-button payroll-row-action-button payroll-action-approve"
+                            disabled={!isDraft || activeActionId === recordKey}
+                            onClick={() => handleApprovePayroll(record)}
+                            title="Approve"
+                            type="button"
+                          >
+                            <CheckCircle2 size={16} strokeWidth={2.2} />
+                          </button>
+                          <button
+                            aria-label={`Release ${getPayrollCode(record)}`}
+                            className="user-action-button payroll-row-action-button payroll-action-release"
+                            disabled={!isApproved || activeActionId === recordKey}
+                            onClick={() => handleReleasePayroll(record)}
+                            title="Release"
+                            type="button"
+                          >
+                            <CheckCircle2 size={16} strokeWidth={2.2} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td className="payroll-empty-state" colSpan={6}>No payroll records matched the current filters.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {isCreateOpen ? (
+        <CreatePayrollModal
+          divisions={activeDivisions}
+          employeeRows={employeeRows}
+          employmentType={employmentType}
+          isSubmitting={isSubmitting}
+          onClose={handleCloseCreate}
+          onCreate={handleCreatePayroll}
+          onEmploymentTypeChange={handleEmploymentTypeChange}
+          onPeriodChange={(key, value) => setPayrollPeriod((currentPeriod) => ({
+            ...currentPeriod,
+            [key]: value,
+          }))}
+          onSelectAll={handleSelectAll}
+          onSelectDivision={handleSelectDivision}
+          onToggleEmployee={handleToggleEmployee}
+          payrollPeriod={payrollPeriod}
+          selectedDivisionId={selectedDivisionId}
+          selectedEmployeeIds={selectedEmployeeIds}
+        />
+      ) : null}
+
+      <PayrollDetailModal
+        activeActionId={activeActionId}
+        detail={detail}
+        isLoading={isDetailLoading}
+        onApprove={handleApprovePayroll}
+        onClose={() => setDetail(null)}
+        onRelease={handleReleasePayroll}
       />
-    </>
+    </section>
   );
 }

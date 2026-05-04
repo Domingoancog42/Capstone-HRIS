@@ -33,6 +33,7 @@ import OPCR from './OPCR';
 import CompTimeOffPage from '../Modules/request/CompTimeOffPage';
 import PassSlipsPage from '../Modules/request/PassSlipsPage';
 import RequestPage from '../Modules/request/RequestPage';
+import LeaveMonetizationRequestPage from '../Modules/request/LeaveMonetizationRequestPage';
 import TravelOrdersPage from '../Modules/request/TravelOrdersPage';
 import HRHeadProfile from '../profile/HRHeadProfile';
 import CompOffRequestPage from './CompOffRequestPage';
@@ -64,10 +65,21 @@ const sidebarItems = [
       { icon: UserRound, label: 'Employees', path: '/hrpage/employeemanagement' },
     ],
   },
-  { icon: Calendar, label: 'File Leave', path: '/hrpage/request' },
-  { icon: Plane, label: 'File Travel Order', path: '/hrpage/request/travel-orders' },
-  { icon: FileText, label: 'File Pass Slips', path: '/hrpage/request/pass-slips' },
-  { icon: Clock3, label: 'File Compensatory', path: '/hrpage/request/comp-time-off' },
+  {
+    icon: ClipboardList,
+    label: 'My Request',
+    children: [
+      { icon: Calendar, label: 'File Leave', path: '/hrpage/request' },
+      {
+        icon: Wallet,
+        label: 'File Leave Monetization',
+        path: '/hrpage/request/leave-monetization',
+      },
+      { icon: Plane, label: 'File Travel Order', path: '/hrpage/request/travel-orders' },
+      { icon: FileText, label: 'File Pass Slips', path: '/hrpage/request/pass-slips' },
+      { icon: Clock3, label: 'File Compensatory', path: '/hrpage/request/comp-time-off' },
+    ],
+  },
   {
     icon: CreditCard,
     label: 'Payroll',
@@ -111,6 +123,7 @@ const hrFeaturePages = {
   Employees: EmployeeManagement,
   'File Compensatory': CompOffRequestPage,
   'File Leave': LeaveRequestPage,
+  'File Leave Monetization': LeaveMonetizationRequestPage,
   'File Pass Slips': PassSlipRequestPage,
   'File Travel Order': TravelOrderRequestPage,
   'Leave Requests': RequestPage,

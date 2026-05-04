@@ -497,6 +497,7 @@ function fetchEmployeeProfileByEmail(PDO $conn, string $email): ?array
     $statement = $conn->prepare(
         "SELECT
             `employees`.`employee_id`,
+            `employees`.`division_id`,
             `employees`.`email`,
             `divisions`.`name` AS `division`,
             `designations`.`name` AS `designation`,
@@ -520,10 +521,93 @@ function fetchEmployeeProfileByEmail(PDO $conn, string $email): ?array
     return [
         'designation' => $profile['designation'] ?? '',
         'division' => $profile['division'] ?? '',
+        'divisionId' => (int) ($profile['division_id'] ?? 0),
         'email' => $profile['email'] ?? '',
         'employeeCode' => $profile['employee_id'] ?? '',
         'fullName' => trim((string) ($profile['full_name'] ?? '')),
     ];
+}
+
+function fetchLeaveBalanceSummaryByEmail(PDO $conn, string $email): array
+{
+    $summary = [
+        'sick' => [
+            'key' => 'sick',
+            'label' => 'Sick Leave',
+            'remainingCredits' => 0.0,
+            'totalCredits' => 0.0,
+            'usedCredits' => 0.0,
+        ],
+        'vacation' => [
+            'key' => 'vacation',
+            'label' => 'Vacation Leave',
+            'remainingCredits' => 0.0,
+            'totalCredits' => 0.0,
+            'usedCredits' => 0.0,
+        ],
+    ];
+
+    if (!tableExists($conn, 'leave_balance') || !tableExists($conn, 'employees') || $email === '') {
+        return array_values($summary);
+    }
+
+    $statement = $conn->prepare(
+        "SELECT
+            `leave_balance`.`leave_type`,
+            `leave_balance`.`total_credits`,
+            `leave_balance`.`used_credits`,
+            (`leave_balance`.`total_credits` - `leave_balance`.`used_credits`) AS `remaining_credits`
+         FROM `leave_balance`
+         INNER JOIN `employees` ON `employees`.`id` = `leave_balance`.`employee_id`
+         WHERE LOWER(TRIM(`employees`.`email`)) = LOWER(TRIM(:email))
+           AND COALESCE(`leave_balance`.`is_archived`, 0) = 0
+           AND LOWER(`leave_balance`.`leave_type`) IN ('vacation leave', 'sick leave')
+         ORDER BY `leave_balance`.`leave_type` ASC"
+    );
+    $statement->execute([
+        'email' => $email,
+    ]);
+
+    foreach ($statement->fetchAll() as $row) {
+        $leaveType = strtolower(trim((string) ($row['leave_type'] ?? '')));
+        $key = $leaveType === 'sick leave' ? 'sick' : ($leaveType === 'vacation leave' ? 'vacation' : '');
+
+        if ($key === '') {
+            continue;
+        }
+
+        $summary[$key] = [
+            'key' => $key,
+            'label' => $key === 'sick' ? 'Sick Leave' : 'Vacation Leave',
+            'remainingCredits' => (float) ($row['remaining_credits'] ?? 0),
+            'totalCredits' => (float) ($row['total_credits'] ?? 0),
+            'usedCredits' => (float) ($row['used_credits'] ?? 0),
+        ];
+    }
+
+    return [
+        $summary['vacation'],
+        $summary['sick'],
+    ];
+}
+
+function fetchDivisionEmployeeCount(PDO $conn, ?int $divisionId): int
+{
+    if ($divisionId === null || $divisionId < 1 || !tableExists($conn, 'employees')) {
+        return 0;
+    }
+
+    return fetchCount(
+        $conn,
+        "SELECT COUNT(*)
+         FROM `employees`
+         WHERE `division_id` = :division_id
+           AND LOWER(TRIM(`status`)) = 'active'
+           AND COALESCE(`is_archived`, 0) = 0",
+        [
+            'division_id' => $divisionId,
+        ]
+    );
 }
 
 function buildOrganizationMetrics(PDO $conn, array $organizationAnalytics): array
@@ -619,6 +703,16 @@ try {
         ]),
     ];
 
+    $profile = $userEmail !== '' ? fetchEmployeeProfileByEmail($conn, $userEmail) : null;
+    $divisionEmployeeCount = fetchDivisionEmployeeCount(
+        $conn,
+        $profile !== null ? (int) ($profile['divisionId'] ?? 0) : null
+    );
+
+    if ($profile !== null) {
+        $profile['divisionEmployeeCount'] = $divisionEmployeeCount;
+    }
+
     respond(200, [
         'activityFeed' => buildActivityFeed(
             $conn,
@@ -634,12 +728,14 @@ try {
             'statusBreakdown' => $organizationAnalytics['statusBreakdown'],
         ],
         'personal' => [
+            'divisionEmployeeCount' => $divisionEmployeeCount,
+            'leaveBalances' => $userEmail !== '' ? fetchLeaveBalanceSummaryByEmail($conn, $userEmail) : [],
             'metrics' => $personalAnalytics['metrics'],
             'moduleBreakdown' => $personalAnalytics['moduleBreakdown'],
             'recentRequests' => $userEmail !== '' ? fetchRecentRequests($conn, $userEmail, 6) : [],
             'statusBreakdown' => $personalAnalytics['statusBreakdown'],
         ],
-        'profile' => $userEmail !== '' ? fetchEmployeeProfileByEmail($conn, $userEmail) : null,
+        'profile' => $profile,
     ]);
 } catch (Throwable $throwable) {
     respond(500, [

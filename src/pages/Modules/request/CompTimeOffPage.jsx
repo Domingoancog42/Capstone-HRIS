@@ -6,6 +6,7 @@ import Modal from '../../../components/UI/Modal';
 import Table from '../../../components/UI/Table';
 import { buildRequestorContext } from '../../../components/UI/requestUserContext';
 import { api } from '../../../services/api';
+import Swal from 'sweetalert2';
 import {
   confirmRequestSubmission,
   confirmRequestAction,
@@ -47,6 +48,7 @@ async function fetchCompensatoryRequestsFromApi(employeeEmail) {
       ? response.data.compensatoryRequests
       : [],
     employee: response.data?.employee ?? null,
+    ctoBalance: response.data?.ctoBalance ?? null,
   };
 }
 
@@ -305,6 +307,19 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
   const [isReviewSaving, setIsReviewSaving] = useState(false);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
+  const [ctoBalance, setCtoBalance] = useState(null);
+  const [showCreditForm, setShowCreditForm] = useState(false);
+  const [creditForm, setCreditForm] = useState({
+    employeeSelection: '',
+    employeeId: '',
+    employeeEmail: '',
+    otDate: '',
+    otHours: '',
+    dayType: '',
+    notes: '',
+  });
+  const [creditError, setCreditError] = useState('');
+  const [isCreditSaving, setIsCreditSaving] = useState(false);
 
   const employeeContext = buildRequestorContext(user, employeeProfile);
   const employeeEmails = new Set(
@@ -463,8 +478,9 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
           return;
         }
 
-        setCompensatoryRequests(requestData.compensatoryRequests);
+      setCompensatoryRequests(requestData.compensatoryRequests);
         setEmployeeProfile(requestData.employee);
+        setCtoBalance(requestData.ctoBalance);
         setEmployees(nextEmployees);
         setManagedUsers(nextUsers);
         if (isSelfServiceView && !requestorEmail) {
@@ -504,6 +520,7 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
       const requestData = await fetchCompensatoryRequestsFromApi(requestorEmail || null);
       setCompensatoryRequests(requestData.compensatoryRequests);
       setEmployeeProfile(requestData.employee);
+      setCtoBalance(requestData.ctoBalance);
     } catch (error) {
       setPageError(
         getCompensatoryErrorMessage(error, 'Unable to refresh compensatory requests.'),
@@ -574,6 +591,12 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
       !compensatoryForm.endDate
     ) {
       setCreateError('Please complete the employee, hours applied, and inclusive dates.');
+      return;
+    }
+
+    const hoursValue = parseFloat(compensatoryForm.hoursApplied);
+    if (hoursValue > 4) {
+      setCreateError('CTO filing is limited to a maximum of 4 hours per request.');
       return;
     }
 
@@ -799,6 +822,273 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
     openCompensatoryFormWindow(request, signatories);
   };
 
+  const handleCreditFormChange = (event) => {
+    const { name, value } = event.target;
+
+    if (name === 'employeeSelection') {
+      const selectedOption = adminEmployeeOptions.find(
+        (opt) => opt.employeeSelection === value,
+      );
+      setCreditForm((prev) => ({
+        ...prev,
+        employeeSelection: value,
+        employeeId: selectedOption?.employeeId || '',
+        employeeEmail: selectedOption?.employeeEmail || '',
+      }));
+      setCreditError('');
+      return;
+    }
+
+    setCreditForm((prev) => ({ ...prev, [name]: value }));
+    setCreditError('');
+  };
+
+  const handleAddCredit = async (event) => {
+    event.preventDefault();
+
+    if (!creditForm.employeeId && !creditForm.employeeEmail) {
+      setCreditError('Please select an employee.');
+      return;
+    }
+
+    if (!creditForm.otDate || !creditForm.otHours) {
+      setCreditError('Please enter overtime date and hours.');
+      return;
+    }
+
+    const otHoursVal = parseFloat(creditForm.otHours);
+    if (isNaN(otHoursVal) || otHoursVal <= 0) {
+      setCreditError('Overtime hours must be greater than zero.');
+      return;
+    }
+
+    if (otHoursVal > 24) {
+      setCreditError('Overtime hours cannot exceed 24 in a single day.');
+      return;
+    }
+
+    setIsCreditSaving(true);
+    setCreditError('');
+
+    try {
+      const response = await api.post('/compensatory.php?action=add_credit', {
+        employee_id: creditForm.employeeId
+          ? Number(creditForm.employeeId)
+          : undefined,
+        ot_date: creditForm.otDate,
+        ot_hours: creditForm.otHours,
+        day_type: creditForm.dayType || undefined,
+        notes: creditForm.notes || undefined,
+        created_by: user?.id,
+      });
+
+      if (response.data?.balance) {
+        setCtoBalance(response.data.balance);
+      }
+
+      setShowCreditForm(false);
+      setCreditForm({
+        employeeSelection: '',
+        employeeId: '',
+        employeeEmail: '',
+        otDate: '',
+        otHours: '',
+        dayType: '',
+        notes: '',
+      });
+
+      await Swal.fire({
+        icon: 'success',
+        title: 'Credit Recorded',
+        text: response.data?.message || 'CTO credit recorded successfully.',
+        timer: 2500,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      setCreditError(
+        error.response?.data?.message || 'Unable to record CTO credit.',
+      );
+    } finally {
+      setIsCreditSaving(false);
+    }
+  };
+
+  const renderBalanceCard = () => {
+    if (!ctoBalance) {
+      return null;
+    }
+
+    return (
+      <div className="request-balance-card" style={{
+        background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)',
+        borderRadius: '12px',
+        padding: '20px 24px',
+        marginBottom: '16px',
+        color: '#f1f5f9',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+        gap: '16px',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+      }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Available Balance</div>
+          <div style={{ fontSize: '24px', fontWeight: 700, color: '#4ade80' }}>{ctoBalance.available_balance ?? 0} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Total Earned</div>
+          <div style={{ fontSize: '20px', fontWeight: 600 }}>{ctoBalance.total_earned ?? 0} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Used (Approved)</div>
+          <div style={{ fontSize: '20px', fontWeight: 600 }}>{ctoBalance.total_used ?? 0} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Pending</div>
+          <div style={{ fontSize: '20px', fontWeight: 600, color: '#fbbf24' }}>{ctoBalance.pending_hours ?? 0} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Monthly Accrued</div>
+          <div style={{ fontSize: '20px', fontWeight: 600 }}>{ctoBalance.monthly_accrued ?? 0} / {ctoBalance.monthly_limit ?? 40} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', opacity: 0.7, marginBottom: '4px' }}>Max Per Request</div>
+          <div style={{ fontSize: '20px', fontWeight: 600 }}>{ctoBalance.max_hours_per_request ?? 4} <span style={{ fontSize: '12px', fontWeight: 400 }}>hrs</span></div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderCreditForm = () => {
+    if (!showCreditForm) {
+      return null;
+    }
+
+    const selectedCreditEmployee = adminEmployeeOptions.find(
+      (opt) => opt.employeeSelection === creditForm.employeeSelection,
+    );
+
+    return (
+      <div className="user-modal-backdrop cto-credit-modal-backdrop" onClick={() => setShowCreditForm(false)}>
+        <div
+          className="user-modal request-create-modal cto-credit-modal"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="user-modal-kicker">CTO Credit Accrual</div>
+          <h3 className="user-modal-title">Record Overtime → CTO Credit</h3>
+
+          <form onSubmit={handleAddCredit}>
+            <div className="user-modal-fields">
+              <label className="user-modal-field request-create-field-wide" htmlFor="credit-employee">
+                <span>Employee <strong className="request-required">*</strong></span>
+                <select
+                  id="credit-employee"
+                  name="employeeSelection"
+                  onChange={handleCreditFormChange}
+                  value={creditForm.employeeSelection}
+                >
+                  <option value="">Select employee</option>
+                  {adminEmployeeOptions.map((emp) => (
+                    <option key={emp.employeeSelection} value={emp.employeeSelection}>
+                      {emp.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {selectedCreditEmployee && (
+                <p className="request-create-helper request-create-field-wide">
+                  {selectedCreditEmployee.division} - {selectedCreditEmployee.designation}
+                </p>
+              )}
+
+              <label className="user-modal-field" htmlFor="credit-ot-date">
+                <span>Overtime Date <strong className="request-required">*</strong></span>
+                <input
+                  id="credit-ot-date"
+                  name="otDate"
+                  onChange={handleCreditFormChange}
+                  type="date"
+                  value={creditForm.otDate}
+                />
+              </label>
+
+              <label className="user-modal-field" htmlFor="credit-ot-hours">
+                <span>OT Hours Worked <strong className="request-required">*</strong></span>
+                <input
+                  id="credit-ot-hours"
+                  inputMode="decimal"
+                  max="24"
+                  min="0.01"
+                  name="otHours"
+                  onChange={handleCreditFormChange}
+                  placeholder="e.g. 3"
+                  step="0.01"
+                  type="number"
+                  value={creditForm.otHours}
+                />
+              </label>
+
+              <label className="user-modal-field" htmlFor="credit-day-type">
+                <span>Day Type</span>
+                <select
+                  id="credit-day-type"
+                  name="dayType"
+                  onChange={handleCreditFormChange}
+                  value={creditForm.dayType}
+                >
+                  <option value="">Auto-detect from date</option>
+                  <option value="weekday">Weekday (×1.0)</option>
+                  <option value="weekend">Weekend (×1.5)</option>
+                  <option value="holiday">Holiday (×1.5)</option>
+                </select>
+              </label>
+
+              <label className="user-modal-field request-create-field-wide" htmlFor="credit-notes">
+                <span>Notes</span>
+                <input
+                  id="credit-notes"
+                  name="notes"
+                  onChange={handleCreditFormChange}
+                  placeholder="Optional notes about this OT entry"
+                  value={creditForm.notes}
+                />
+              </label>
+
+              {creditForm.otHours && parseFloat(creditForm.otHours) > 0 && (
+                <p className="request-create-helper request-create-field-wide" style={{ fontWeight: 600, color: '#4ade80' }}>
+                  CTO Credit Preview: {parseFloat(creditForm.otHours) * (
+                    (creditForm.dayType === 'weekend' || creditForm.dayType === 'holiday') ? 1.5 : 1.0
+                  )} hours
+                </p>
+              )}
+
+              {creditError && (
+                <p className="auth-error request-create-field-wide">{creditError}</p>
+              )}
+            </div>
+
+            <div className="user-modal-actions">
+              <button
+                className="user-modal-cancel"
+                onClick={() => setShowCreditForm(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+              <button
+                className="user-modal-save"
+                disabled={isCreditSaving}
+                type="submit"
+              >
+                {isCreditSaving ? 'Recording...' : 'Record CTO Credits'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
   const renderStatusPill = (request) => <CompensatoryStatusPill request={request} />;
 
   if (isSelfServiceView) {
@@ -810,6 +1100,8 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
             <h2>File compensatory request</h2>
           </div>
         </div>
+
+        {renderBalanceCard()}
 
         <div className="request-employee-grid">
           <HistoryTable
@@ -887,6 +1179,9 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
     <section className="request-page request-page-compact">
       {pageError ? <p className="auth-error request-message">{pageError}</p> : null}
 
+      {renderBalanceCard()}
+      {renderCreditForm()}
+
       <Table
         autoFit={isAdminApprovalView}
         formatDayCount={formatDayCount}
@@ -950,15 +1245,27 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
             </label>
 
             {isAdminApprovalView ? (
-              <button
-                className="user-management-add"
-                disabled={isCreateSaving || adminEmployeeOptions.length === 0}
-                onClick={openCreateModal}
-                type="button"
-              >
-                <Plus size={16} strokeWidth={2.2} />
-                <span>File Compensatory</span>
-              </button>
+              <>
+                <button
+                  className="user-management-add"
+                  disabled={isCreditSaving || adminEmployeeOptions.length === 0}
+                  onClick={() => setShowCreditForm(true)}
+                  style={{ background: 'linear-gradient(135deg, #059669, #10b981)' }}
+                  type="button"
+                >
+                  <Plus size={16} strokeWidth={2.2} />
+                  <span>Add CTO Credits</span>
+                </button>
+                <button
+                  className="user-management-add"
+                  disabled={isCreateSaving || adminEmployeeOptions.length === 0}
+                  onClick={openCreateModal}
+                  type="button"
+                >
+                  <Plus size={16} strokeWidth={2.2} />
+                  <span>File Compensatory</span>
+                </button>
+              </>
             ) : null}
           </div>
         }

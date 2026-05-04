@@ -36,6 +36,7 @@ const APPROVAL_PAY_TYPES = ['With Pay', 'Without Pay', 'Mixed'];
 const LEAVE_APPROVER_ROLE_ADMIN = 'Admin';
 const LEAVE_APPROVER_ROLE_HR_HEAD = 'HR Head';
 const LEAVE_APPROVER_ROLE_REGIONAL_DIRECTOR = 'Regional Director';
+const LEAVE_REQUEST_MONETIZATION_TYPE = 'Leave Monetization';
 const DEFAULT_LEAVE_BALANCE_TOTAL_CREDITS = '10.00';
 const DEFAULT_LEAVE_BALANCE_USED_CREDITS = '0.00';
 
@@ -567,9 +568,17 @@ function validateCreatePayload(PDO $conn, array $payload): array
         ]);
     }
 
+    if (strcasecmp($leaveType, LEAVE_REQUEST_MONETIZATION_TYPE) === 0) {
+        $leaveType = LEAVE_REQUEST_MONETIZATION_TYPE;
+    }
+
     $availableLeaveTypes = fetchActiveLeaveTypeNames($conn);
 
-    if ($availableLeaveTypes !== [] && !in_array($leaveType, $availableLeaveTypes, true)) {
+    if (
+        $availableLeaveTypes !== []
+        && !in_array($leaveType, $availableLeaveTypes, true)
+        && $leaveType !== LEAVE_REQUEST_MONETIZATION_TYPE
+    ) {
         respond(422, [
             'message' => 'The selected leave type was not found.',
         ]);

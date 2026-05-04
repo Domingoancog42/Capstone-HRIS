@@ -23,6 +23,7 @@ const PAY_TYPE_OPTIONS = ['With Pay', 'Without Pay', 'Mixed'];
 const ROLE_ADMIN = 'admin';
 const ROLE_HR_HEAD = 'hr head';
 const ROLE_REGIONAL_DIRECTOR = 'regional director';
+const LEAVE_MONETIZATION_TYPE = 'Leave Monetization';
 const defaultRequestForm = {
   endDate: '',
   leaveType: '',
@@ -378,7 +379,8 @@ function buildPaginationItems(currentPage, totalPages) {
   }, []);
 }
 
-export default function RequestPage({ forceSelfService = false, user }) {
+export default function RequestPage({ forceSelfService = false, requestKind = 'leave', user }) {
+  const isLeaveMonetizationMode = requestKind === 'monetization';
   const isSelfServiceView = forceSelfService || user?.role === 'Employee';
   const employeeEmail = isSelfServiceView ? user?.email?.trim() || '' : '';
   const normalizedUserRole = normalizeComparableValue(user?.role);
@@ -407,7 +409,9 @@ export default function RequestPage({ forceSelfService = false, user }) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const employeeContext = buildRequestorContext(user, employeeProfile);
-  const activeLeaveTypes = leaveTypes.filter((leaveType) => !leaveType.is_archived);
+  const activeLeaveTypes = isLeaveMonetizationMode
+    ? [{ id: 'leave-monetization', is_archived: false, name: LEAVE_MONETIZATION_TYPE }]
+    : leaveTypes.filter((leaveType) => !leaveType.is_archived);
   const employeeEmails = new Set(
     employees
       .map((employee) => String(employee.email || '').trim().toLowerCase())
@@ -472,7 +476,14 @@ export default function RequestPage({ forceSelfService = false, user }) {
     (employee) => employee.employeeSelection === adminCreateForm.employeeSelection,
   );
   const isEditingRequest = editingRequest !== null;
-  const filteredRequests = requests.filter((request) => {
+  const visibleRequests = isLeaveMonetizationMode
+    ? requests.filter(
+        (request) =>
+          normalizeComparableValue(request.leave_type) ===
+          normalizeComparableValue(LEAVE_MONETIZATION_TYPE),
+      )
+    : requests;
+  const filteredRequests = visibleRequests.filter((request) => {
     const searchValue = searchTerm.trim().toLowerCase();
 
     const matchesSearch = !searchValue || [
@@ -561,6 +572,14 @@ export default function RequestPage({ forceSelfService = false, user }) {
   };
   const canLoadManagedUsers = !isSelfServiceView && normalizedUserRole === 'admin';
   const showPageLevelFormError = !selectedRequest && !isCreateModalOpen;
+  const requestNoun = isLeaveMonetizationMode ? 'leave monetization request' : 'leave request';
+  const pageKicker = isLeaveMonetizationMode ? 'Leave Monetization' : 'Leave Request';
+  const pageTitle = isLeaveMonetizationMode ? 'File leave monetization' : 'File leave request';
+  const fileButtonLabel = isLeaveMonetizationMode ? 'File Monetization' : 'File Leave';
+  const createTitle = isLeaveMonetizationMode ? 'Request Leave Monetization' : 'Request Leave';
+  const createSubmitLabel = isLeaveMonetizationMode
+    ? 'Submit Leave Monetization'
+    : 'Submit Leave Request';
 
   useEffect(() => {
     setCurrentPage(1);
@@ -592,6 +611,9 @@ export default function RequestPage({ forceSelfService = false, user }) {
         }
 
         const firstActiveLeaveType = nextLeaveTypes.find((leaveType) => !leaveType.is_archived);
+        const defaultLeaveType = isLeaveMonetizationMode
+          ? LEAVE_MONETIZATION_TYPE
+          : firstActiveLeaveType?.name || '';
 
         setEmployees(nextEmployees);
         setManagedUsers(nextUsers);
@@ -603,14 +625,18 @@ export default function RequestPage({ forceSelfService = false, user }) {
           setPageError('Your employee account does not have an email address yet.');
         }
 
-        if (firstActiveLeaveType) {
+        if (defaultLeaveType) {
           setRequestForm((currentForm) => ({
             ...currentForm,
-            leaveType: currentForm.leaveType || firstActiveLeaveType.name,
+            leaveType: isLeaveMonetizationMode
+              ? defaultLeaveType
+              : currentForm.leaveType || defaultLeaveType,
           }));
           setAdminCreateForm((currentForm) => ({
             ...currentForm,
-            leaveType: currentForm.leaveType || firstActiveLeaveType.name,
+            leaveType: isLeaveMonetizationMode
+              ? defaultLeaveType
+              : currentForm.leaveType || defaultLeaveType,
           }));
         }
       } catch (error) {
@@ -631,7 +657,7 @@ export default function RequestPage({ forceSelfService = false, user }) {
     return () => {
       isMounted = false;
     };
-  }, [canLoadManagedUsers, employeeEmail, isSelfServiceView]);
+  }, [canLoadManagedUsers, employeeEmail, isLeaveMonetizationMode, isSelfServiceView]);
 
   const reloadRequests = async () => {
     if (isSelfServiceView && !employeeEmail) {
@@ -718,7 +744,7 @@ export default function RequestPage({ forceSelfService = false, user }) {
     event.preventDefault();
 
     if (!employeeContext.email) {
-      setFormError('Your employee account needs a valid email before filing leave.');
+      setFormError(`Your employee account needs a valid email before filing ${isLeaveMonetizationMode ? 'leave monetization' : 'leave'}.`);
       return;
     }
 
@@ -733,7 +759,7 @@ export default function RequestPage({ forceSelfService = false, user }) {
     }
 
     const confirmation = await confirmRequestSubmission({
-      requestLabel: 'leave request',
+      requestLabel: requestNoun,
     });
 
     if (!confirmation.isConfirmed) {
@@ -749,7 +775,7 @@ export default function RequestPage({ forceSelfService = false, user }) {
       await api.post('/leave-requests.php', {
         employee_email: employeeContext.email,
         end_date: requestForm.endDate,
-        leave_type: requestForm.leaveType,
+        leave_type: isLeaveMonetizationMode ? LEAVE_MONETIZATION_TYPE : requestForm.leaveType,
         reason: requestForm.reason.trim(),
         start_date: requestForm.startDate,
       });
@@ -757,15 +783,15 @@ export default function RequestPage({ forceSelfService = false, user }) {
       await reloadRequests();
       setRequestForm((currentForm) => ({
         ...defaultRequestForm,
-        leaveType: currentForm.leaveType,
+        leaveType: isLeaveMonetizationMode ? LEAVE_MONETIZATION_TYPE : currentForm.leaveType,
       }));
-      const successMessage = 'Your leave request has been submitted and is waiting for review.';
+      const successMessage = `Your ${requestNoun} has been submitted and is waiting for review.`;
       setIsCreateModalOpen(false);
       setFeedbackMessage(successMessage);
       await showRequestSuccessToast(successMessage);
     } catch (error) {
       setFormError(
-        getRequestErrorMessage(error, 'Unable to submit your leave request right now.'),
+        getRequestErrorMessage(error, `Unable to submit your ${requestNoun} right now.`),
       );
     } finally {
       setIsSubmitting(false);
@@ -1107,8 +1133,8 @@ export default function RequestPage({ forceSelfService = false, user }) {
       <section className="request-page">
         <div className="dashboard-section-header">
           <div>
-            <p className="dashboard-section-kicker">Leave Request</p>
-            <h2>File leave request</h2>
+            <p className="dashboard-section-kicker">{pageKicker}</p>
+            <h2>{pageTitle}</h2>
           </div>
         </div>
 
@@ -1128,11 +1154,11 @@ export default function RequestPage({ forceSelfService = false, user }) {
                 type="button"
               >
                 <Plus size={16} strokeWidth={2.2} />
-                <span>File Leave</span>
+                <span>{fileButtonLabel}</span>
               </button>
             }
             isLoading={isLoading}
-            items={requests}
+            items={visibleRequests}
             kind="leave"
             onCancel={(request) => handleQuickAction(request, STATUS_CANCELLED)}
             onReview={openReviewModal}
@@ -1145,9 +1171,9 @@ export default function RequestPage({ forceSelfService = false, user }) {
         <Modal
           activeLeaveTypes={activeLeaveTypes}
           createError={formError}
-          createKicker="Leave Form"
-          createSubmitLabel="Submit Leave Request"
-          createTitle="Request Leave"
+          createKicker={pageKicker}
+          createSubmitLabel={createSubmitLabel}
+          createTitle={createTitle}
           formValues={requestForm}
           isOpen={isCreateModalOpen}
           isSaving={isSubmitting}

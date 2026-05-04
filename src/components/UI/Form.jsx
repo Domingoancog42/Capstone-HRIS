@@ -72,7 +72,6 @@ function renderFields(kind, activeLeaveTypes, formValues, onChange) {
           <span>End date</span>
           <input
             id="travel-order-end-date"
-            min={formValues.startDate || undefined}
             name="endDate"
             onChange={onChange}
             type="date"
@@ -332,4 +331,3 @@ export default function Form({
     </RequestFormShell>
   );
 }
-

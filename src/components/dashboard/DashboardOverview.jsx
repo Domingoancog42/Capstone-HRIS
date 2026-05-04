@@ -1,15 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faUsers, faUserShield, faClipboardList, faSignInAlt } from '@fortawesome/free-solid-svg-icons';
 import {
   Activity,
   ArrowRight,
   BarChart3,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   FileClock,
   FileSpreadsheet,
   RefreshCw,
-  ShieldCheck,
   UserRound,
   Users,
   XCircle,
@@ -102,9 +106,56 @@ const TONE_CLASS_NAMES = {
   pending: 'is-pending',
   rejected: 'is-rejected',
 };
+const DASHBOARD_CALENDAR_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HR_ANALYTICS_VARIANTS = new Set(['admin', 'hr-head', 'hr-staff']);
+const PERSONAL_WIDGET_VARIANTS = new Set(['employee', 'chief']);
 
 function formatNumber(value) {
   return new Intl.NumberFormat('en-PH').format(Number(value) || 0);
+}
+
+function formatLeaveCredits(value) {
+  return Number(value || 0).toFixed(2);
+}
+
+function formatDashboardDateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function getDashboardMonthLabel(date) {
+  return new Intl.DateTimeFormat('en-PH', {
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
+
+function buildDashboardCalendarCells(viewDate) {
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  const firstDayIndex = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const totalCells = Math.ceil((firstDayIndex + daysInMonth) / 7) * 7;
+
+  return Array.from({ length: totalCells }, (_, index) => {
+    const dayNumber = index - firstDayIndex + 1;
+
+    if (dayNumber < 1 || dayNumber > daysInMonth) {
+      return {
+        dayNumber: null,
+        key: `empty-${index}`,
+      };
+    }
+
+    return {
+      dateKey: formatDashboardDateKey(new Date(year, month, dayNumber)),
+      dayNumber,
+      key: `${year}-${month}-${dayNumber}`,
+    };
+  });
 }
 
 function parseDateTime(value) {
@@ -178,7 +229,7 @@ function getRequestErrorMessage(error, fallbackMessage) {
   return error.response?.data?.message || fallbackMessage;
 }
 
-async function fetchAdminAnalyticsSourceData() {
+async function fetchAdminAnalyticsSourceData({ includePerformance = true } = {}) {
   const requestResults = await Promise.allSettled([
     api.get('/employees.php'),
     api.get('/payroll.php', {
@@ -186,11 +237,15 @@ async function fetchAdminAnalyticsSourceData() {
         history: true,
       },
     }),
+    includePerformance ? api.get('/ipcr.php') : Promise.resolve({ data: { records: [] } }),
+    includePerformance ? api.get('/opcr.php') : Promise.resolve({ data: { records: [] } }),
     fetchRecognitionFeed(),
   ]);
   const [
     employeesResult,
     payrollHistoryResult,
+    ipcrResult,
+    opcrResult,
     recognitionFeedResult,
   ] = requestResults;
   const warnings = [];
@@ -232,6 +287,42 @@ async function fetchAdminAnalyticsSourceData() {
     );
   }
 
+  const ipcrRecords =
+    ipcrResult.status === 'fulfilled'
+      ? Array.isArray(ipcrResult.value.data?.records)
+        ? ipcrResult.value.data.records
+        : []
+      : [];
+
+  if (ipcrResult.status === 'fulfilled') {
+    loadedSectionCount += 1;
+  } else {
+    warnings.push(
+      getRequestErrorMessage(
+        ipcrResult.reason,
+        'Unable to load IPCR performance analytics right now.',
+      ),
+    );
+  }
+
+  const opcrRecords =
+    opcrResult.status === 'fulfilled'
+      ? Array.isArray(opcrResult.value.data?.records)
+        ? opcrResult.value.data.records
+        : []
+      : [];
+
+  if (opcrResult.status === 'fulfilled') {
+    loadedSectionCount += 1;
+  } else {
+    warnings.push(
+      getRequestErrorMessage(
+        opcrResult.reason,
+        'Unable to load OPCR performance analytics right now.',
+      ),
+    );
+  }
+
   const recentAwards =
     recognitionFeedResult.status === 'fulfilled'
       ? Array.isArray(recognitionFeedResult.value)
@@ -251,6 +342,8 @@ async function fetchAdminAnalyticsSourceData() {
 
   return {
     employees,
+    ipcrRecords,
+    opcrRecords,
     payrollHistory,
     recentAwards,
     warnings,
@@ -297,58 +390,62 @@ function getMetricCards(variant, insights) {
   if (variant === 'admin') {
     return [
       {
-        icon: Users,
+        icon: faUsers,
+        isFa: true,
         detailKey: 'employees',
-        hideAction: true,
-        hideIcon: true,
+        hideAction: false,
+        hideIcon: false,
         hideNote: true,
         label: 'Employees',
         note: '',
         actionLabel: 'Open preview',
         path: getAdminDashboardDetailPath('employees'),
-        className: 'is-minimal',
+        className: '',
         tone: 'neutral',
         value: formatNumber(organizationMetrics.totalEmployees),
       },
       {
-        icon: ShieldCheck,
+        icon: faUserShield,
+        isFa: true,
         detailKey: 'user-accounts',
-        hideAction: true,
-        hideIcon: true,
+        hideAction: false,
+        hideIcon: false,
         hideNote: true,
         label: 'User Accounts',
         note: '',
         actionLabel: 'Open preview',
         path: getAdminDashboardDetailPath('user-accounts'),
-        className: 'is-minimal',
+        className: '',
         tone: 'approved',
         value: formatNumber(organizationMetrics.totalUsers),
       },
       {
-        icon: FileClock,
+        icon: faClipboardList,
+        isFa: true,
         detailKey: 'pending-workflows',
-        hideAction: true,
-        hideIcon: true,
+        hideAction: false,
+        hideIcon: false,
         hideNote: true,
         label: 'Pending Workflows',
         note: '',
         actionLabel: 'Open preview',
         path: getAdminDashboardDetailPath('pending-workflows'),
-        className: 'is-minimal',
+        className: '',
         tone: 'pending',
         value: formatNumber(organizationMetrics.pendingApprovals),
       },
       {
-        icon: Activity,
+        icon: faSignInAlt,
+        isFa: true,
         detailKey: 'todays-logins',
-        hideAction: true,
-        hideIcon: true,
+        hideAction: false,
+        hideIcon: false,
         hideNote: true,
         label: "Today's Logins",
         note: '',
         actionLabel: 'Open preview',
         path: getAdminDashboardDetailPath('todays-logins'),
-        className: 'is-minimal',
+        className: '',
         tone: 'approved',
         value: formatNumber(organizationMetrics.successfulLoginsToday),
       },
@@ -441,7 +538,7 @@ function DashboardMetricCard({ card, onSelect }) {
         <div className={`dashboard-metric-card-head${hasIcon ? '' : ' is-iconless'}`}>
           {hasIcon ? (
             <span className="dashboard-metric-icon">
-              <Icon size={18} strokeWidth={2.2} />
+              {card.isFa ? <FontAwesomeIcon icon={Icon} style={{ fontSize: '18px' }} /> : <Icon size={18} strokeWidth={2.2} />}
             </span>
           ) : null}
           <p className="dashboard-metric-label">{card.label}</p>
@@ -463,7 +560,7 @@ function DashboardMetricCard({ card, onSelect }) {
       <div className={`dashboard-metric-card-head${hasIcon ? '' : ' is-iconless'}`}>
         {hasIcon ? (
           <span className="dashboard-metric-icon">
-            <Icon size={18} strokeWidth={2.2} />
+            {card.isFa ? <FontAwesomeIcon icon={Icon} style={{ fontSize: '18px' }} /> : <Icon size={18} strokeWidth={2.2} />}
           </span>
         ) : null}
         <p className="dashboard-metric-label">{card.label}</p>
@@ -561,6 +658,169 @@ function WelcomeClock() {
   );
 }
 
+function DashboardCalendarWidget() {
+  const [viewDate, setViewDate] = useState(() => {
+    const currentDate = new Date();
+    return new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+  });
+  const todayKey = formatDashboardDateKey(new Date());
+  const calendarCells = useMemo(() => buildDashboardCalendarCells(viewDate), [viewDate]);
+
+  const showPreviousMonth = () => {
+    setViewDate(
+      (currentViewDate) =>
+        new Date(currentViewDate.getFullYear(), currentViewDate.getMonth() - 1, 1),
+    );
+  };
+
+  const showNextMonth = () => {
+    setViewDate(
+      (currentViewDate) =>
+        new Date(currentViewDate.getFullYear(), currentViewDate.getMonth() + 1, 1),
+    );
+  };
+
+  return (
+    <article className="dashboard-personal-card dashboard-calendar-widget">
+      <header className="dashboard-personal-card-header">
+        <div>
+          <p className="dashboard-insight-kicker">Calendar</p>
+          <h3>{getDashboardMonthLabel(viewDate)}</h3>
+        </div>
+        <div className="dashboard-calendar-nav">
+          <button
+            aria-label="Previous month"
+            onClick={showPreviousMonth}
+            title="Previous month"
+            type="button"
+          >
+            <ChevronLeft size={16} strokeWidth={2.3} />
+          </button>
+          <button
+            aria-label="Next month"
+            onClick={showNextMonth}
+            title="Next month"
+            type="button"
+          >
+            <ChevronRight size={16} strokeWidth={2.3} />
+          </button>
+        </div>
+      </header>
+
+      <div className="dashboard-calendar-grid" aria-label={getDashboardMonthLabel(viewDate)}>
+        {DASHBOARD_CALENDAR_WEEKDAYS.map((weekday) => (
+          <span className="dashboard-calendar-weekday" key={weekday}>
+            {weekday}
+          </span>
+        ))}
+        {calendarCells.map((cell) => (
+          <span
+            className={`dashboard-calendar-day${cell.dateKey === todayKey ? ' is-today' : ''}${
+              cell.dayNumber ? '' : ' is-empty'
+            }`}
+            key={cell.key}
+          >
+            {cell.dayNumber || ''}
+          </span>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+function DashboardLeaveBalanceSummaryCard({ leaveBalances = [] }) {
+  const balanceMap = new Map(
+    (Array.isArray(leaveBalances) ? leaveBalances : []).map((balance) => [
+      balance.key,
+      balance,
+    ]),
+  );
+  const balanceItems = [
+    {
+      icon: CalendarDays,
+      key: 'vacation',
+      label: 'Vacation Leave',
+    },
+    {
+      icon: BookOpen,
+      key: 'sick',
+      label: 'Sick Leave',
+    },
+  ].map((item) => ({
+    ...item,
+    ...(balanceMap.get(item.key) || {}),
+  }));
+
+  return (
+    <article className="dashboard-personal-card dashboard-leave-summary-card">
+      <header className="dashboard-personal-card-header">
+        <div>
+          <p className="dashboard-insight-kicker">Leave Balance</p>
+          <h3>Summary</h3>
+        </div>
+      </header>
+
+      <div className="dashboard-leave-summary-list">
+        {balanceItems.map((balance) => {
+          const Icon = balance.icon;
+          const remainingCredits = Number(balance.remainingCredits || 0);
+          const totalCredits = Number(balance.totalCredits || 0);
+          const usedCredits = Number(balance.usedCredits || 0);
+
+          return (
+            <article className="dashboard-leave-summary-item" key={balance.key}>
+              <span className="dashboard-leave-summary-icon">
+                <Icon size={17} strokeWidth={2.2} />
+              </span>
+              <div>
+                <p>{balance.label}</p>
+                <strong>{formatLeaveCredits(remainingCredits)}</strong>
+                <small>
+                  {formatLeaveCredits(totalCredits)} total | {formatLeaveCredits(usedCredits)} used
+                </small>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+function DashboardDivisionEmployeesCard({ count = 0, division = '' }) {
+  return (
+    <article className="dashboard-personal-card dashboard-division-employees-card">
+      <header className="dashboard-personal-card-header">
+        <div>
+          <p className="dashboard-insight-kicker">Division</p>
+          <h3>Employees</h3>
+        </div>
+        <span className="dashboard-personal-card-icon">
+          <Users size={18} strokeWidth={2.2} />
+        </span>
+      </header>
+
+      <strong>{formatNumber(count)}</strong>
+      <p>{division || 'Assigned division'}</p>
+    </article>
+  );
+}
+
+function PersonalDashboardCards({ insights, profile, variant }) {
+  return (
+    <section className={`dashboard-personal-grid${variant === 'chief' ? ' is-chief' : ''}`}>
+      <DashboardCalendarWidget />
+      <DashboardLeaveBalanceSummaryCard leaveBalances={insights.personal?.leaveBalances || []} />
+      {variant === 'chief' ? (
+        <DashboardDivisionEmployeesCard
+          count={insights.personal?.divisionEmployeeCount || profile?.divisionEmployeeCount || 0}
+          division={profile?.division || ''}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export default function DashboardOverview({ onNavigate, user, variant }) {
   const [insights, setInsights] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -575,18 +835,22 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
     let isMounted = true;
 
     const loadInsights = async () => {
+      const shouldLoadWorkforceAnalytics = HR_ANALYTICS_VARIANTS.has(variant);
+
       setIsLoading(true);
       setLoadError('');
       setAdminAnalyticsWarnings([]);
 
-      if (variant === 'admin') {
+      if (shouldLoadWorkforceAnalytics) {
         setAdminAnalyticsSource(null);
       }
 
       try {
         const [insightsResult, adminAnalyticsResult] = await Promise.allSettled([
           fetchDashboardInsights(user),
-          variant === 'admin' ? fetchAdminAnalyticsSourceData() : Promise.resolve(null),
+          shouldLoadWorkforceAnalytics
+            ? fetchAdminAnalyticsSourceData({ includePerformance: variant === 'admin' })
+            : Promise.resolve(null),
         ]);
 
         if (insightsResult.status === 'rejected') {
@@ -598,20 +862,23 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
         if (isMounted) {
           setInsights(nextInsights);
 
-          if (variant === 'admin') {
+          if (shouldLoadWorkforceAnalytics) {
             if (adminAnalyticsResult.status === 'fulfilled') {
               setAdminAnalyticsSource(adminAnalyticsResult.value);
               setAdminAnalyticsWarnings(adminAnalyticsResult.value?.warnings || []);
             } else {
               setAdminAnalyticsSource({
                 employees: [],
+                ipcrRecords: [],
+                opcrRecords: [],
                 payrollHistory: [],
+                recentAwards: [],
                 warnings: [],
               });
               setAdminAnalyticsWarnings([
                 getRequestErrorMessage(
                   adminAnalyticsResult.reason,
-                  'Unable to load the admin analytics cards right now.',
+                  'Unable to load the dashboard analytics cards right now.',
                 ),
               ]);
             }
@@ -825,6 +1092,12 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
           sourceData={adminAnalyticsSource}
           warningMessages={adminAnalyticsWarnings}
         />
+      ) : PERSONAL_WIDGET_VARIANTS.has(variant) ? (
+        <PersonalDashboardCards
+          insights={resolvedInsights}
+          profile={profile}
+          variant={variant}
+        />
       ) : (
         <>
           <section className="dashboard-insights-grid">
@@ -953,6 +1226,17 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
               </div>
             </article>
           </section>
+
+          {HR_ANALYTICS_VARIANTS.has(variant) ? (
+            <AdminAnalyticsGrid
+              awardsActionPath=""
+              moduleBreakdown={analyticsModuleBreakdown}
+              onNavigate={onNavigate}
+              sourceData={adminAnalyticsSource}
+              visibleCards={['division', 'payroll', 'awards']}
+              warningMessages={adminAnalyticsWarnings}
+            />
+          ) : null}
         </>
       )}
 
