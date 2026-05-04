@@ -541,6 +541,56 @@ function provisionEmployeeProfileForEmail(PDO $conn, string $email): ?array
     return fetchEmployeeProfileById($conn, (int) $conn->lastInsertId());
 }
 
+/**
+ * Reject a leave request if the employee already has an active (pending,
+ * HR-Head-approved, or fully approved) leave that overlaps the requested dates.
+ */
+function enforceNoOverlappingLeave(
+    PDO $conn,
+    int $employeeId,
+    string $startDate,
+    string $endDate,
+    ?int $excludeLeaveId = null
+): void {
+    $activeStatuses = [
+        LEAVE_REQUEST_STATUS_PENDING,
+        LEAVE_REQUEST_STATUS_HR_HEAD_APPROVED,
+        LEAVE_REQUEST_STATUS_APPROVED,
+    ];
+
+    $placeholders = implode(',', array_fill(0, count($activeStatuses), '?'));
+
+    $sql = "SELECT `leave_id`
+            FROM `leave_request`
+            WHERE `employee_id` = ?
+              AND `status` IN ({$placeholders})
+              AND `start_date` <= ?
+              AND `end_date`   >= ?";
+
+    $params = array_merge(
+        [$employeeId],
+        $activeStatuses,
+        [$endDate, $startDate]
+    );
+
+    if ($excludeLeaveId !== null) {
+        $sql .= ' AND `leave_id` != ?';
+        $params[] = $excludeLeaveId;
+    }
+
+    $sql .= ' LIMIT 1';
+
+    $statement = $conn->prepare($sql);
+    $statement->execute($params);
+
+    if ($statement->fetch()) {
+        respond(422, [
+            'message' => 'You already have an active leave within this date range. '
+                       . 'Please choose dates that do not overlap with your existing leave records.',
+        ]);
+    }
+}
+
 function validateCreatePayload(PDO $conn, array $payload): array
 {
     $employeeId = filter_var($payload['employee_id'] ?? null, FILTER_VALIDATE_INT);
@@ -600,6 +650,9 @@ function validateCreatePayload(PDO $conn, array $payload): array
 
     calculateRequestedDays($startDate, $endDate);
 
+    // Block overlapping leave for the same employee.
+    enforceNoOverlappingLeave($conn, $employeeProfile['employee_record_id'], $startDate, $endDate);
+
     return [
         'employee_id' => $employeeProfile['employee_record_id'],
         'end_date' => $endDate,
@@ -610,16 +663,59 @@ function validateCreatePayload(PDO $conn, array $payload): array
     ];
 }
 
-function validateEditPayload(PDO $conn, array $payload): array
+function validateEditPayload(PDO $conn, array $payload, ?int $excludeLeaveId = null): array
 {
-    $validatedPayload = validateCreatePayload($conn, $payload);
+    // Re-run every validation step but pass the excluded leave ID so the
+    // overlap check ignores the request currently being edited.
+    $employeeId = filter_var($payload['employee_id'] ?? null, FILTER_VALIDATE_INT);
+    $employeeEmail = trim((string) ($payload['employee_email'] ?? ''));
+    $leaveType = trim((string) ($payload['leave_type'] ?? ''));
+    $reason = normalizeOptionalString($payload, 'reason', 255);
+    $startDate = validateDate((string) ($payload['start_date'] ?? ''), 'Start date');
+    $endDate = validateDate((string) ($payload['end_date'] ?? ''), 'End date');
+
+    if ($employeeId === false && ($employeeEmail === '' || !filter_var($employeeEmail, FILTER_VALIDATE_EMAIL))) {
+        respond(422, ['message' => 'A valid employee is required.']);
+    }
+    if ($leaveType === '') {
+        respond(422, ['message' => 'Leave type is required.']);
+    }
+    if (mb_strlen($leaveType) > 100) {
+        respond(422, ['message' => 'Leave type must not exceed 100 characters.']);
+    }
+    if (strcasecmp($leaveType, LEAVE_REQUEST_MONETIZATION_TYPE) === 0) {
+        $leaveType = LEAVE_REQUEST_MONETIZATION_TYPE;
+    }
+    $availableLeaveTypes = fetchActiveLeaveTypeNames($conn);
+    if (
+        $availableLeaveTypes !== []
+        && !in_array($leaveType, $availableLeaveTypes, true)
+        && $leaveType !== LEAVE_REQUEST_MONETIZATION_TYPE
+    ) {
+        respond(422, ['message' => 'The selected leave type was not found.']);
+    }
+
+    $employeeProfile = $employeeId !== false && $employeeId !== null
+        ? fetchEmployeeProfileById($conn, (int) $employeeId)
+        : fetchEmployeeProfileByEmail($conn, $employeeEmail);
+    if ($employeeProfile === null && $employeeEmail !== '') {
+        $employeeProfile = provisionEmployeeProfileForEmail($conn, $employeeEmail);
+    }
+    if ($employeeProfile === null) {
+        respond(422, ['message' => 'The selected employee record was not found.']);
+    }
+
+    calculateRequestedDays($startDate, $endDate);
+
+    // Block overlapping leave, excluding the request being edited.
+    enforceNoOverlappingLeave($conn, $employeeProfile['employee_record_id'], $startDate, $endDate, $excludeLeaveId);
 
     return [
-        'employee_id' => $validatedPayload['employee_id'],
-        'end_date' => $validatedPayload['end_date'],
-        'leave_type' => $validatedPayload['leave_type'],
-        'reason' => $validatedPayload['reason'],
-        'start_date' => $validatedPayload['start_date'],
+        'employee_id' => $employeeProfile['employee_record_id'],
+        'end_date' => $endDate,
+        'leave_type' => $leaveType,
+        'reason' => $reason,
+        'start_date' => $startDate,
         'status' => LEAVE_REQUEST_STATUS_PENDING,
     ];
 }
@@ -1210,7 +1306,7 @@ try {
                     ]);
                 }
 
-                $payload = validateEditPayload($conn, $rawPayload);
+                $payload = validateEditPayload($conn, $rawPayload, $leaveRequestId);
                 $statement = $conn->prepare(
                     'UPDATE `leave_request`
                      SET

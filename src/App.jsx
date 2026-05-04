@@ -10,6 +10,7 @@ import LoginPage from './components/login/login';
 import ForceChangePassword from './pages/Modules/auth/ForceChangePassword';
 import TwoFactorVerification from './pages/Modules/auth/TwoFactorVerification';
 import RegionalDirectorDashboard from './pages/rdpage/Rddashboard';
+import { useAutoRefreshProvider } from './hooks/useAutoRefresh';
 import { api, SESSION_EXPIRED_EVENT } from './services/api';
 import { getDashboardPathForRole, getProfilePathForRole } from './utils/roles';
 import {
@@ -238,6 +239,10 @@ export default function App() {
   const sessionWarningShownAtRef = useRef('');
   const isAdminUser = user?.role === 'Admin';
   const dashboardPath = getDashboardPathForRole(user?.role);
+
+  // Global auto-refresh: fires a DOM event every 10 seconds so all pages
+  // silently re-fetch their data without a full page reload.
+  useAutoRefreshProvider(Boolean(user));
 
   useEffect(() => {
     if (!user?.id || !isAdminUser) {

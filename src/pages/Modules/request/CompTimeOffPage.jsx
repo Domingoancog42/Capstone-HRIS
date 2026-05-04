@@ -5,7 +5,10 @@ import HistoryTable from '../../../components/UI/HistoryTable';
 import Modal from '../../../components/UI/Modal';
 import Table from '../../../components/UI/Table';
 import { buildRequestorContext } from '../../../components/UI/requestUserContext';
+import useAutoRefresh from '../../../hooks/useAutoRefresh';
+import useDataSync from '../../../hooks/useDataSync';
 import { api } from '../../../services/api';
+import { DATA_CHANNELS } from '../../../utils/dataBroadcast';
 import Swal from 'sweetalert2';
 import {
   confirmRequestSubmission,
@@ -508,6 +511,19 @@ export default function CompTimeOffPage({ forceSelfService = false, user }) {
       isMounted = false;
     };
   }, [canLoadManagedUsers, isSelfServiceView, requestorEmail]);
+
+  // Real-time sync: auto-refetch when another tab/window modifies compensatory data.
+  useDataSync(
+    [DATA_CHANNELS.COMPENSATORY],
+    () => { void reloadCompensatoryRequests(); },
+    { enabled: Boolean(user?.id) },
+  );
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadCompensatoryRequests(); },
+    { enabled: Boolean(user?.id) },
+  );
 
   const reloadCompensatoryRequests = async () => {
     if (isSelfServiceView && !requestorEmail) {

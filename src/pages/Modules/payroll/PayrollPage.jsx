@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Eye,
   Plus,
-  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
@@ -895,10 +894,6 @@ export default function PayrollPage({ showCreateButton = true, user }) {
           <h2>Payroll Management</h2>
         </div>
         <div className="payroll-header-actions">
-          <button className="attendance-action-button" onClick={loadPayrollData} type="button">
-            <RefreshCw size={16} strokeWidth={2.2} />
-            Refresh
-          </button>
           {canCreatePayroll ? (
             <button className="user-management-add" onClick={handleOpenCreate} type="button">
               <Plus size={16} strokeWidth={2.2} />

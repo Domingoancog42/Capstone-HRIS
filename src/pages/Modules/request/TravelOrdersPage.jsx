@@ -6,7 +6,10 @@ import Modal from '../../../components/UI/Modal';
 import Table from '../../../components/UI/Table';
 import { openTravelOrderFormWindow } from '../../../components/UI/TravelorderForm';
 import { buildRequestorContext } from '../../../components/UI/requestUserContext';
+import useAutoRefresh from '../../../hooks/useAutoRefresh';
+import useDataSync from '../../../hooks/useDataSync';
 import { api } from '../../../services/api';
+import { DATA_CHANNELS } from '../../../utils/dataBroadcast';
 import {
   confirmRequestSubmission,
   confirmRequestAction,
@@ -498,6 +501,19 @@ export default function TravelOrdersPage({ forceSelfService = false, user }) {
       isMounted = false;
     };
   }, [canLoadManagedUsers, isSelfServiceView, requestorEmail]);
+
+  // Real-time sync: auto-refetch when another tab/window modifies travel order data.
+  useDataSync(
+    [DATA_CHANNELS.TRAVEL_ORDERS],
+    () => { void reloadTravelOrders(); },
+    { enabled: Boolean(user?.id) },
+  );
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadTravelOrders(); },
+    { enabled: Boolean(user?.id) },
+  );
 
   const reloadTravelOrders = async () => {
     if (isSelfServiceView && !requestorEmail) {

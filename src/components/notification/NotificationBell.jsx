@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
+import useDataSync from '../../hooks/useDataSync';
 import { api } from '../../services/api';
+import { DATA_CHANNELS } from '../../utils/dataBroadcast';
 
-const REFRESH_INTERVAL_MS = 60000;
 const DEFAULT_ERROR_MESSAGE = 'Unable to load notifications right now.';
 const SEEN_STORAGE_KEY_PREFIX = 'hris_notification_seen_at';
 const ORGANIZATION_SCOPE_ROLES = new Set(['Admin', 'HR Head', 'Regional Director']);
@@ -213,63 +215,60 @@ export default function NotificationBell({ user }) {
     };
   }, [isOpen]);
 
-  useEffect(() => {
-    let isMounted = true;
-    let refreshTimerId;
-
+  const loadNotifications = useCallback(async (showLoader = false) => {
     if (!userId) {
-      return undefined;
+      return;
     }
 
-    const loadNotifications = async (showLoader = true) => {
-      if (showLoader && isMounted) {
-        setIsLoading(true);
+    if (showLoader) {
+      setIsLoading(true);
+    }
+
+    try {
+      const response = await api.get('/notification.php', {
+        params: {
+          limit: 18,
+          user_id: userId,
+        },
+      });
+
+      setNotifications(
+        Array.isArray(response.data?.notifications) ? response.data.notifications : [],
+      );
+      setPendingCount(Number(response.data?.pendingCount) || 0);
+      setScope(response.data?.scope === 'organization' ? 'organization' : 'self');
+      setError('');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || DEFAULT_ERROR_MESSAGE);
+    } finally {
+      if (showLoader) {
+        setIsLoading(false);
       }
-
-      try {
-        const response = await api.get('/notification.php', {
-          params: {
-            limit: 18,
-            user_id: userId,
-          },
-        });
-
-        if (!isMounted) {
-          return;
-        }
-
-        setNotifications(
-          Array.isArray(response.data?.notifications) ? response.data.notifications : [],
-        );
-        setPendingCount(Number(response.data?.pendingCount) || 0);
-        setScope(response.data?.scope === 'organization' ? 'organization' : 'self');
-        setError('');
-      } catch (requestError) {
-        if (!isMounted) {
-          return;
-        }
-
-        setError(requestError.response?.data?.message || DEFAULT_ERROR_MESSAGE);
-      } finally {
-        if (isMounted && showLoader) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void loadNotifications(true);
-    refreshTimerId = window.setInterval(() => {
-      void loadNotifications(false);
-    }, REFRESH_INTERVAL_MS);
-
-    return () => {
-      isMounted = false;
-
-      if (refreshTimerId) {
-        window.clearInterval(refreshTimerId);
-      }
-    };
+    }
   }, [userId]);
+
+  // Initial load with loading spinner.
+  useEffect(() => {
+    if (userId) {
+      void loadNotifications(true);
+    }
+  }, [userId, loadNotifications]);
+
+  // Auto-refresh every 10 seconds silently in the background.
+  useAutoRefresh(
+    () => { void loadNotifications(false); },
+    { enabled: Boolean(userId) },
+  );
+
+  // Real-time sync: refresh notifications when another tab triggers a data change.
+  useDataSync(
+    [DATA_CHANNELS.NOTIFICATIONS],
+    () => {
+      if (!userId) { return; }
+      void loadNotifications(false);
+    },
+    { enabled: Boolean(userId) },
+  );
 
   useEffect(() => {
     if (!isOpen) {

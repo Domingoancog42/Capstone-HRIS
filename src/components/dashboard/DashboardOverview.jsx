@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUsers, faUserShield, faClipboardList, faSignInAlt } from '@fortawesome/free-solid-svg-icons';
 import {
@@ -19,7 +19,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { getAdminDashboardDetailPath } from '../../config/adminDashboardDetailConfig';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
+import useDataSync from '../../hooks/useDataSync';
 import { api } from '../../services/api';
+import { DATA_CHANNELS } from '../../utils/dataBroadcast';
 import { fetchRecognitionFeed } from '../../services/rewardService';
 import AdminAnalyticsGrid from './AdminAnalyticsGrid';
 import AdminDashboardDetailPage from '../../pages/adminpage/AdminDashboardDetailPage';
@@ -830,13 +833,15 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
   const [adminAnalyticsSource, setAdminAnalyticsSource] = useState(null);
   const [adminAnalyticsWarnings, setAdminAnalyticsWarnings] = useState([]);
   const config = DASHBOARD_VARIANTS[variant] || DASHBOARD_VARIANTS.employee;
+  const hasLoadedOnceRef = useRef(false);
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadInsights = useCallback(async () => {
+    const shouldLoadWorkforceAnalytics = HR_ANALYTICS_VARIANTS.has(variant);
+    const isFirstLoad = !hasLoadedOnceRef.current;
 
-    const loadInsights = async () => {
-      const shouldLoadWorkforceAnalytics = HR_ANALYTICS_VARIANTS.has(variant);
-
+    // Only show full loading spinner on first load — subsequent auto-refreshes
+    // update data silently so the user is never interrupted.
+    if (isFirstLoad) {
       setIsLoading(true);
       setLoadError('');
       setAdminAnalyticsWarnings([]);
@@ -844,67 +849,84 @@ export default function DashboardOverview({ onNavigate, user, variant }) {
       if (shouldLoadWorkforceAnalytics) {
         setAdminAnalyticsSource(null);
       }
+    }
 
-      try {
-        const [insightsResult, adminAnalyticsResult] = await Promise.allSettled([
-          fetchDashboardInsights(user),
-          shouldLoadWorkforceAnalytics
-            ? fetchAdminAnalyticsSourceData({ includePerformance: variant === 'admin' })
-            : Promise.resolve(null),
-        ]);
+    try {
+      const [insightsResult, adminAnalyticsResult] = await Promise.allSettled([
+        fetchDashboardInsights(user),
+        shouldLoadWorkforceAnalytics
+          ? fetchAdminAnalyticsSourceData({ includePerformance: variant === 'admin' })
+          : Promise.resolve(null),
+      ]);
 
-        if (insightsResult.status === 'rejected') {
-          throw insightsResult.reason;
-        }
-
-        const nextInsights = insightsResult.value;
-
-        if (isMounted) {
-          setInsights(nextInsights);
-
-          if (shouldLoadWorkforceAnalytics) {
-            if (adminAnalyticsResult.status === 'fulfilled') {
-              setAdminAnalyticsSource(adminAnalyticsResult.value);
-              setAdminAnalyticsWarnings(adminAnalyticsResult.value?.warnings || []);
-            } else {
-              setAdminAnalyticsSource({
-                employees: [],
-                ipcrRecords: [],
-                opcrRecords: [],
-                payrollHistory: [],
-                recentAwards: [],
-                warnings: [],
-              });
-              setAdminAnalyticsWarnings([
-                getRequestErrorMessage(
-                  adminAnalyticsResult.reason,
-                  'Unable to load the dashboard analytics cards right now.',
-                ),
-              ]);
-            }
-          } else {
-            setAdminAnalyticsSource(null);
-          }
-        }
-      } catch (error) {
-        if (isMounted) {
-          setLoadError(
-            error.response?.data?.message || 'Unable to load dashboard analytics right now.',
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+      if (insightsResult.status === 'rejected') {
+        throw insightsResult.reason;
       }
-    };
 
-    loadInsights();
+      const nextInsights = insightsResult.value;
 
-    return () => {
-      isMounted = false;
-    };
-  }, [refreshNonce, user, variant]);
+      setInsights(nextInsights);
+
+      if (shouldLoadWorkforceAnalytics) {
+        if (adminAnalyticsResult.status === 'fulfilled') {
+          setAdminAnalyticsSource(adminAnalyticsResult.value);
+          setAdminAnalyticsWarnings(adminAnalyticsResult.value?.warnings || []);
+        } else {
+          setAdminAnalyticsSource({
+            employees: [],
+            ipcrRecords: [],
+            opcrRecords: [],
+            payrollHistory: [],
+            recentAwards: [],
+            warnings: [],
+          });
+          setAdminAnalyticsWarnings([
+            getRequestErrorMessage(
+              adminAnalyticsResult.reason,
+              'Unable to load the dashboard analytics cards right now.',
+            ),
+          ]);
+        }
+      } else {
+        setAdminAnalyticsSource(null);
+      }
+
+      hasLoadedOnceRef.current = true;
+    } catch (error) {
+      // Only show errors on first load — silent failures on auto-refresh
+      // keep the last known good data visible.
+      if (isFirstLoad) {
+        setLoadError(
+          error.response?.data?.message || 'Unable to load dashboard analytics right now.',
+        );
+      }
+    } finally {
+      if (isFirstLoad) {
+        setIsLoading(false);
+      }
+    }
+  }, [user, variant]);
+
+  // Auto-refresh dashboard data every 10 seconds without disrupting the user.
+  useAutoRefresh(
+    () => { void loadInsights(); },
+    { enabled: Boolean(user?.id) },
+  );
+
+  // Also re-fetch when refreshNonce changes (e.g. manual retry).
+  useEffect(() => {
+    if (refreshNonce > 0) {
+      hasLoadedOnceRef.current = false;
+      void loadInsights();
+    }
+  }, [refreshNonce, loadInsights]);
+
+  // Real-time sync: auto-refresh dashboard when another tab triggers data changes.
+  useDataSync(
+    [DATA_CHANNELS.DASHBOARD],
+    () => { setRefreshNonce((n) => n + 1); },
+    { enabled: Boolean(user?.id) },
+  );
 
   const resolvedInsights = useMemo(() => insights || {
     activityFeed: [],

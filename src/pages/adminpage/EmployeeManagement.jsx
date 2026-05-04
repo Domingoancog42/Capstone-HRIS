@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Eye, Pencil, Search, UserPlus, X } from 'lucid
 import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import EmployeeProfilePreviewModal from '../../components/UI/EmployeeProfilePreviewModal';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import { api } from '../../services/api';
 import {
   barangays,
@@ -573,6 +574,25 @@ export default function EmployeeManagement({ user }) {
       isMounted = false;
     };
   }, []);
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => {
+      void (async () => {
+        try {
+          const [nextEmployees, nextUsers] = await Promise.all([
+            fetchEmployeesFromApi(),
+            fetchUsersFromApi(),
+          ]);
+          setEmployees(nextEmployees);
+          setUsers(nextUsers);
+        } catch {
+          // Silent failure keeps last-known-good data visible.
+        }
+      })();
+    },
+    { enabled: true },
+  );
 
   useEffect(() => {
     let isMounted = true;

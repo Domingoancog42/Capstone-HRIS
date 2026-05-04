@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 
 const BADGE_MAX_COUNT = 99;
-const REFRESH_INTERVAL_MS = 60000;
+const REFRESH_INTERVAL_MS = 10000;
 const STATUS_PENDING = 1;
 const STATUS_AWAITING_REGIONAL_DIRECTOR = 5;
 const ROLE_ADMIN = 'admin';

@@ -1327,6 +1327,9 @@ textarea {
   justify-content: space-between;
   min-height: 54px;
   padding: 0 18px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
 }
 
 .admin-top-header-main,
@@ -6708,6 +6711,160 @@ textarea {
   white-space: nowrap;
 }
 
+.payroll-deductions-page {
+  gap: 18px;
+}
+
+.payroll-deductions-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(260px, 1fr));
+}
+
+.payroll-deduction-card {
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-radius: 8px;
+  box-shadow: 0 18px 44px rgba(40, 58, 90, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 18px;
+  position: relative;
+}
+
+.payroll-deduction-card::before {
+  content: '';
+  height: 4px;
+  inset: 0 0 auto;
+  position: absolute;
+}
+
+.payroll-deduction-card.is-hdmf::before {
+  background: #1f9d7a;
+}
+
+.payroll-deduction-card.is-gsis::before {
+  background: #3b82f6;
+}
+
+.payroll-deduction-card.is-phic::before {
+  background: #d97706;
+}
+
+.payroll-deduction-card-header {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.payroll-deduction-card-title {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.payroll-deduction-card-title h3 {
+  color: #25344c;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  margin: 2px 0 0;
+}
+
+.payroll-deduction-card-icon {
+  align-items: center;
+  background: #eef4ff;
+  border-radius: 8px;
+  color: #2655a5;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 38px;
+  justify-content: center;
+  width: 38px;
+}
+
+.payroll-deduction-card.is-hdmf .payroll-deduction-card-icon {
+  background: #e7f7f1;
+  color: #0f7a5d;
+}
+
+.payroll-deduction-card.is-phic .payroll-deduction-card-icon {
+  background: #fff3df;
+  color: #b45309;
+}
+
+.payroll-deduction-add-button {
+  min-height: 38px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.payroll-deduction-list {
+  display: grid;
+  gap: 8px;
+  max-height: 360px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.payroll-deduction-list-row {
+  align-items: center;
+  border-bottom: 1px solid #edf1f7;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 0;
+}
+
+.payroll-deduction-list-row:last-child {
+  border-bottom: 0;
+}
+
+.payroll-deduction-list-row span {
+  color: #35455f;
+  font-size: 0.92rem;
+  font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.payroll-deduction-list-row strong {
+  color: #24344d;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.payroll-deduction-empty,
+.payroll-deduction-loading {
+  color: #6f7b91;
+  font-size: 0.92rem;
+  margin: 0;
+}
+
+.payroll-deduction-loading {
+  background: #ffffff;
+  border: 1px solid #dde5f0;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.payroll-deduction-modal {
+  max-width: min(520px, calc(100vw - 40px));
+  width: min(520px, calc(100vw - 40px));
+}
+
+.payroll-deduction-modal-body {
+  display: grid;
+  gap: 16px;
+  padding-top: 6px;
+}
+
 @media (max-width: 760px) {
 
   .payroll-admin-header,
@@ -6719,6 +6876,20 @@ textarea {
   .payroll-header-actions,
   .payroll-records-toolbar-meta {
     justify-content: flex-start;
+  }
+
+  .payroll-deductions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .payroll-deduction-card-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .payroll-deduction-add-button {
+    justify-content: center;
+    width: 100%;
   }
 
   .payroll-create-grid,
@@ -6758,6 +6929,11 @@ textarea {
     max-height: calc(100vh - 12px);
     max-width: calc(100vw - 12px);
     width: calc(100vw - 12px);
+  }
+
+  .payroll-deduction-modal {
+    max-width: calc(100vw - 24px);
+    width: calc(100vw - 24px);
   }
 
   .user-modal.payroll-detail-modal {
@@ -21673,4 +21849,313 @@ textarea {
     font-size: 7.2px !important;
     padding: 3px 2px !important;
   }
+}
+
+/* ===================================================================
+   LOGIN PAGE: DARK MODE EXCLUSION
+   Forces all auth-shell login-template pages (Login, Force Change
+   Password, Two-Factor) to remain in light mode regardless of the
+   global dark theme setting. This prevents any dark mode CSS
+   variables from leaking into the login screen.
+   =================================================================== */
+
+:root[data-theme='dark'] .auth-shell.login-template {
+  /* Reset root-level variables back to light defaults */
+  --bg: #f4efe7;
+  --bg-accent: #fff9f1;
+  --surface: rgba(255, 252, 247, 0.78);
+  --surface-strong: #fffdf9;
+  --border: rgba(78, 47, 30, 0.12);
+  --text: #2f1f16;
+  --muted: #7a675c;
+  --primary: #cb1747;
+  --primary-mid: #d24873;
+  --primary-deep: #8f1538;
+  --primary-rgb: 203, 23, 71;
+  --primary-soft: #ffe3eb;
+  --primary-surface: #fff1f5;
+  --primary-surface-strong: #ffe4ee;
+  --primary-border: #f0d3dc;
+  --primary-border-strong: #f4b4c5;
+  --primary-shadow-soft: rgba(203, 23, 71, 0.08);
+  --primary-shadow: rgba(203, 23, 71, 0.18);
+  --success: #2d6f52;
+  --shadow: 0 24px 60px rgba(74, 42, 28, 0.12);
+  --panel-bg: #ffffff;
+  --panel-border: #e8e9ef;
+  --panel-text: #24344d;
+  --panel-text-soft: #33445f;
+  --panel-text-muted: #6f7890;
+  --panel-text-faint: #8b94a7;
+  --field-bg: #ffffff;
+  --field-border: #d9e1ee;
+  --field-text: #23324a;
+  --field-placeholder: #8b94a7;
+  --overlay-bg: rgba(20, 29, 48, 0.28);
+
+  color-scheme: light;
+}
+
+/* Background & backdrop — stay as the original centered login design */
+:root[data-theme='dark'] .auth-shell.login-template {
+  background: #071324;
+}
+
+/* Panel (card) — force white regardless of theme */
+:root[data-theme='dark'] .login-template__panel {
+  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.94);
+  box-shadow: 0 30px 70px rgba(6, 18, 34, 0.32);
+  color: #1f2937;
+}
+
+:root[data-theme='dark'] .login-template__panel::before {
+  background: linear-gradient(90deg, #126c58 0%, #1f73c9 100%);
+}
+
+/* Brand header section */
+:root[data-theme='dark'] .login-template__brand {
+  background: linear-gradient(180deg, #f7fbff 0%, #ffffff 100%);
+  border-bottom-color: #e5edf6;
+}
+
+:root[data-theme='dark'] .login-template__panel-seal {
+  background: #ffffff;
+  border-color: #d8e6f5;
+  box-shadow: 0 12px 24px rgba(31, 73, 116, 0.12);
+}
+
+:root[data-theme='dark'] .login-template__brand-kicker {
+  color: #126c58;
+}
+
+:root[data-theme='dark'] .login-template__brand-copy h1 {
+  color: #172033;
+}
+
+:root[data-theme='dark'] .login-template__brand-copy p {
+  color: #5b6b85;
+}
+
+/* Form fields — force light mode styles */
+:root[data-theme='dark'] .auth-shell.login-template .auth-field>span {
+  color: #4a5770;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-field input {
+  background: #ffffff;
+  border-color: #d9e1ee;
+  color: #23324a;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-field input::placeholder {
+  color: #a0aec0;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-field.is-filled .login-template__input-shell,
+:root[data-theme='dark'] .auth-shell.login-template .auth-field.is-filled .login-template__password-row {
+  border-color: #c7d3e3;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-field:focus-within .login-template__input-shell,
+:root[data-theme='dark'] .auth-shell.login-template .auth-field:focus-within .login-template__password-row {
+  border-color: #cb1747;
+  box-shadow: 0 0 0 4px rgba(203, 23, 71, 0.14);
+}
+
+/* Password toggle — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-password-toggle {
+  color: #5f6d85;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-password-toggle:hover {
+  color: #cb1747;
+}
+
+/* Captcha — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-label {
+  color: #4a5770;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-box {
+  background: #ffffff;
+  border-color: #d9e1ee;
+  color: #33445f;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-input {
+  background: #ffffff;
+  border-color: #d9e1ee;
+  color: #33445f;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-symbol {
+  color: #6f7c8f;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-refresh {
+  color: #8794a8;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-captcha-refresh:hover {
+  color: #cb1747;
+}
+
+/* Error / success messages — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-error {
+  background: #fff1f1;
+  border-color: #ffd6d6;
+  color: #b33b3b;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-success {
+  background: #eefaf3;
+  border-color: #d1efd9;
+  color: #207245;
+}
+
+/* Submit button — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-submit {
+  background: linear-gradient(135deg, #cb1747 0%, #d24873 100%);
+  box-shadow: 0 12px 24px rgba(203, 23, 71, 0.2);
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-submit:hover {
+  box-shadow: 0 16px 30px rgba(203, 23, 71, 0.24);
+}
+
+/* Inline links — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-inline-link {
+  color: #cb1747;
+  text-decoration-color: rgba(203, 23, 71, 0.28);
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-inline-link:hover:not(:disabled) {
+  color: #8f1538;
+}
+
+/* Secondary action button — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .login-template__secondary-action {
+  color: #5b6b85;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__secondary-action:hover {
+  color: #3b4b65;
+}
+
+/* Force Change Password requirements — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .login-template__force-header {
+  color: #1f2937;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__force-title {
+  color: #172033;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__force-subtitle {
+  color: #5b6b85;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__force-icon-shell {
+  background: #f0f9f6;
+  color: #126c58;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__requirements {
+  background: #f8faff;
+  border-color: #e2eaf8;
+  color: #3a4a66;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__requirements-title {
+  color: #2d3e56;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__requirements-list li {
+  color: #7a8ba6;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__requirements-list li.is-met {
+  color: #207245;
+}
+
+/* Forgot Password Modal inside login — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-backdrop {
+  background: rgba(20, 29, 48, 0.42);
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal {
+  background: #ffffff;
+  box-shadow: 0 28px 70px rgba(23, 35, 57, 0.24);
+  color: #1f2937;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-kicker {
+  color: #cb1747;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-header h3 {
+  color: #24344d;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-header p {
+  color: #64748b;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-note {
+  background: #f6f9ff;
+  border-color: #d7e3ff;
+  color: #30567e;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal .auth-field>span {
+  color: #4a5770;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal .auth-field input {
+  background: #f8faff;
+  border-color: #d6deea;
+  color: #23324a;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal .auth-field input::placeholder {
+  color: #9aa8be;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal .auth-field:focus-within input {
+  background: #ffffff;
+  border-color: #2f73f6;
+  box-shadow: 0 0 0 4px rgba(47, 115, 246, 0.14);
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal .auth-password-toggle {
+  color: #5f6d85;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-close,
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-secondary {
+  background: #ffffff;
+  border-color: #d6deea;
+  color: #4d5d70;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-close:hover,
+:root[data-theme='dark'] .auth-shell.login-template .auth-modal-secondary:hover {
+  background: #f1f6ff;
+  border-color: #bfd4ff;
+  color: #2f73f6;
+}
+
+/* OTP two-factor — light mode */
+:root[data-theme='dark'] .auth-shell.login-template .login-template__otp-email {
+  color: #1f73c9;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__otp-back {
+  color: #5b6b85;
+}
+
+:root[data-theme='dark'] .auth-shell.login-template .login-template__otp-back:hover {
+  color: #cb1747;
 }

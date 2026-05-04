@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import PasswordRequirementList from '../../components/UI/PasswordRequirementList';
 import { Archive, ArchiveRestore, Pencil, Search, UserPlus, X } from 'lucide-react';
 import Swal from 'sweetalert2';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import { api } from '../../services/api';
 import { isPasswordPolicySatisfied } from '../../utils/passwordPolicy';
 import { ROLE_OPTIONS } from '../../utils/roles';
@@ -110,6 +111,12 @@ export default function UserManagement({
       isMounted = false;
     };
   }, []);
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadUsers(); },
+    { enabled: true },
+  );
 
   const filteredUsers = users.filter((user) => {
     const searchValue = searchTerm.trim().toLowerCase();

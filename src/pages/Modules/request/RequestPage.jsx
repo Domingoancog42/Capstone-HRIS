@@ -5,7 +5,10 @@ import { openLeaveFormWindow } from '../../../components/UI/LeaveFormView';
 import Modal from '../../../components/UI/Modal';
 import Table from '../../../components/UI/Table';
 import { buildRequestorContext } from '../../../components/UI/requestUserContext';
+import useAutoRefresh from '../../../hooks/useAutoRefresh';
+import useDataSync from '../../../hooks/useDataSync';
 import { api } from '../../../services/api';
+import { DATA_CHANNELS } from '../../../utils/dataBroadcast';
 import {
   confirmRequestSubmission,
   confirmRequestAction,
@@ -658,6 +661,19 @@ export default function RequestPage({ forceSelfService = false, requestKind = 'l
       isMounted = false;
     };
   }, [canLoadManagedUsers, employeeEmail, isLeaveMonetizationMode, isSelfServiceView]);
+
+  // Real-time sync: auto-refetch when another tab/window modifies leave request data.
+  useDataSync(
+    [DATA_CHANNELS.LEAVE_REQUESTS, DATA_CHANNELS.LEAVE_BALANCE],
+    () => { void reloadRequests(); },
+    { enabled: Boolean(user?.id) },
+  );
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadRequests(); },
+    { enabled: Boolean(user?.id) },
+  );
 
   const reloadRequests = async () => {
     if (isSelfServiceView && !employeeEmail) {

@@ -47,6 +47,7 @@ import LeaveBalance from '../Modules/leavebalance/LeaveBalance';
 import LeaveMonetization from '../Modules/leavemonetization/LeaveMonetization';
 import Loan from '../Modules/loan/Loan';
 import MessagesPage from '../Modules/messages/MessagesPage';
+import DeductionsPage from '../Modules/payroll/DeductionsPage';
 import GeneratePayslipsPage from '../Modules/payroll/GeneratePayslipsPage';
 import PayrollPage from '../Modules/payroll/PayrollPage';
 import CertificateDesigner from '../Modules/rewards/CertificateDesigner';
@@ -153,6 +154,7 @@ const adminSidebarItems = [
     group: 'Masterfiles',
     children: [
       { icon: CreditCard, label: 'Create Payroll', path: '/dashboard/payroll' },
+      { icon: Wallet, label: 'Deductions', path: '/dashboard/payroll/deductions' },
       { icon: FileText, label: 'Generate Payslips', path: '/dashboard/generate-payslips' },
       { icon: HandCoins, label: 'Loan Management', path: '/dashboard/loan' },
       { icon: Wallet, label: 'Leave Monetization', path: '/dashboard/leave-monetization' },
@@ -214,6 +216,7 @@ const adminFeaturePages = {
   'Leave Balance': LeaveBalance,
   'Leave Requests': RequestPage,
   'Create Payroll': PayrollPage,
+  Deductions: DeductionsPage,
   'Generate Payslips': GeneratePayslipsPage,
   Messages: MessagesPage,
   'My Profile': AdminProfile,

@@ -1,4 +1,9 @@
 import axios from 'axios';
+import {
+  broadcastDataChange,
+  isMutationMethod,
+  resolveAffectedChannels,
+} from '../utils/dataBroadcast';
 
 function normalizeBaseUrl(baseUrl) {
   return String(baseUrl ?? '').trim().replace(/\/+$/, '');
@@ -53,6 +58,7 @@ const SETTINGS_AUDIT_ENDPOINTS = [
   '/app-settings.php',
   '/backup-data.php',
   '/designations.php',
+  '/deductions.php',
   '/divisions.php',
   '/leave-types.php',
   '/leave-monetization.php',
@@ -169,7 +175,21 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Auto-broadcast data changes after successful mutations.
+    const method = String(response?.config?.method ?? '').toLowerCase();
+    const requestUrl = response?.config?.url ?? '';
+
+    if (isMutationMethod(method)) {
+      const affectedChannels = resolveAffectedChannels(requestUrl);
+
+      if (affectedChannels.length > 0) {
+        broadcastDataChange(affectedChannels, requestUrl);
+      }
+    }
+
+    return response;
+  },
   (error) => {
     if (shouldHandleUnauthorizedError(error)) {
       dispatchSessionExpired(

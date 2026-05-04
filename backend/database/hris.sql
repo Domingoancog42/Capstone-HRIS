@@ -772,7 +772,7 @@ INSERT INTO `pass_slips` (`ps_id`, `employee_id`, `pass_date`, `departure_time`,
 
 CREATE TABLE `gsis` (
   `gsis_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
-  `gsis_type` enum('L&R','Emergency Loan','Policy Loan','GFAL','MPL','MPL LITE','CPL') NOT NULL,
+  `gsis_type` varchar(100) NOT NULL,
   `amount` decimal(10,2) NOT NULL,
   PRIMARY KEY (`gsis_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -798,6 +798,7 @@ INSERT INTO `gsis` (`gsis_type`, `amount`) VALUES
 
 CREATE TABLE `phic` (
   `phic_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `phic_type` varchar(100) NOT NULL DEFAULT 'Premium',
   `contribution` decimal(10,2) NOT NULL,
   PRIMARY KEY (`phic_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -806,10 +807,10 @@ CREATE TABLE `phic` (
 -- Dumping data for table `phic`
 --
 
-INSERT INTO `phic` (`contribution`) VALUES
-(500.00),
-(750.00),
-(1000.00);
+INSERT INTO `phic` (`phic_type`, `contribution`) VALUES
+('Premium', 500.00),
+('Premium', 750.00),
+('Premium', 1000.00);
 
 -- --------------------------------------------------------
 
@@ -819,7 +820,7 @@ INSERT INTO `phic` (`contribution`) VALUES
 
 CREATE TABLE `hdmf` (
   `hdmf_id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
-  `hdmf_type` enum('PREMIUM','MPL','CALAMITY LOAN','HOUSING LOAN','MP2') NOT NULL,
+  `hdmf_type` varchar(100) NOT NULL,
   `amount` decimal(10,2) NOT NULL,
   PRIMARY KEY (`hdmf_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

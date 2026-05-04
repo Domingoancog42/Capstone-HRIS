@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Search, Upload } from 'lucide-react';
 import Swal from 'sweetalert2';
+import useAutoRefresh from '../../../hooks/useAutoRefresh';
 import { api } from '../../../services/api';
 
 async function fetchAttendanceFromApi(options = {}) {
@@ -250,6 +251,12 @@ export default function AttendancePage({ user }) {
       isMounted = false;
     };
   }, [isSelfServiceView]);
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadAttendance(); },
+    { enabled: true },
+  );
 
   const reloadAttendance = async () => {
     const nextAttendance = await fetchAttendanceFromApi({

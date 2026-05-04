@@ -5,7 +5,10 @@ import Modal from '../../../components/UI/Modal';
 import { openPassSlipFormWindow } from '../../../components/UI/PassSlipForm';
 import Table from '../../../components/UI/Table';
 import { buildRequestorContext } from '../../../components/UI/requestUserContext';
+import useAutoRefresh from '../../../hooks/useAutoRefresh';
+import useDataSync from '../../../hooks/useDataSync';
 import { api } from '../../../services/api';
+import { DATA_CHANNELS } from '../../../utils/dataBroadcast';
 import {
   confirmRequestSubmission,
   confirmRequestAction,
@@ -446,6 +449,19 @@ export default function PassSlipsPage({ forceSelfService = false, user }) {
       isMounted = false;
     };
   }, [canLoadManagedUsers, isSelfServiceView, requestorEmail]);
+
+  // Real-time sync: auto-refetch when another tab/window modifies pass slip data.
+  useDataSync(
+    [DATA_CHANNELS.PASS_SLIPS],
+    () => { void reloadPassSlips(); },
+    { enabled: Boolean(user?.id) },
+  );
+
+  // Auto-refresh: silently re-fetch every 10 seconds.
+  useAutoRefresh(
+    () => { void reloadPassSlips(); },
+    { enabled: Boolean(user?.id) },
+  );
 
   const reloadPassSlips = async () => {
     if (isSelfServiceView && !requestorEmail) {
